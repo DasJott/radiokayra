@@ -1,4 +1,5 @@
 import Gst from "gi://Gst";
+import GObject from "gi://GObject";
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
 import * as Constants from "./constants.js";
@@ -17,12 +18,21 @@ import * as Constants from "./constants.js";
 
 let sessionCounter = 0;
 
+// Sound settings, pavucontrol or Helvum show the stream as "PanelBlaster" instead of "gnome-shell".
+function nameAudioStream(element) {
+  const has = (name) => GObject.Object.find_property.call(element.constructor, name) !== null;
+  if (has("client-name")) element.set_property("client-name", "PanelBlaster");
+  if (has("stream-properties"))
+    element.set_property("stream-properties", Gst.Structure.new_from_string("props, application.name=PanelBlaster, media.role=music"));
+}
+
 export class StreamRecorder {
   constructor() {
     this.available = true; // false once it turned out that a GStreamer plugin for recording is missing
     this.songs = []; // finished recordings, newest first: {artist, title, path, duration}
     this.onSongsChanged = null;
     this.minSeconds = Constants.RECORD_MIN_SECONDS;
+    this.maxSongs = 5; // how many finished songs are kept (setting), see setMaxSongs()
 
     this._wanted = false;
     this._volume = 1;
@@ -40,33 +50,43 @@ export class StreamRecorder {
     this._prune(true);
   }
 
-  // The element to hand to playbin's "audio-sink".
-  // `sink` is only overridden by tests.
+  // The element to hand to playbin's "audio-sink" (`sink` is only overridden by tests).
+  // splitmuxsink reaches PAUSED only once data arrives; with a closed valve it would block preroll, so the
+  // recording branch is built only while recording is on (see needsRebuild()).
   createSinkBin(sink = "autoaudiosink") {
     const playback = `tee name=tee ! queue name=playq max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! volume name=vol ! ${sink} name=outsink`;
     const record = "tee. ! queue name=recq ! valve name=gate drop=true ! audioconvert ! audioresample ! vorbisenc name=enc quality=0.5";
-    try {
-      this._bin = this._parse(`${playback} ${record}`);
-      // splitmuxsink cannot be linked by gst_parse (several request pad templates, and oggmux wants a
-      // serial number in the pad name), so request its pad in code.
-      const sms = Gst.ElementFactory.make("splitmuxsink", "sms");
-      if (!sms) throw new Error("splitmuxsink missing");
-      sms.set_property("muxer-factory", "oggmux");
-      this._bin.add(sms);
-      const pad = sms.request_pad_simple("audio_%u");
-      const result = this._bin.get_by_name("enc").get_static_pad("src").link(pad);
-      if (result !== Gst.PadLinkReturn.OK) throw new Error("cannot link encoder to splitmuxsink");
-      this._sms = sms;
-      this._gate = this._bin.get_by_name("gate");
-      this.available = true;
-    } catch (error) {
-      console.warn(`${Constants.LOG_PREFIX_RADIO_PLAYER} recording is not available:[${error}]`);
-      this._bin = this._parse(playback);
-      this._sms = null;
-      this._gate = null;
-      this.available = false;
+    this._bin = null;
+    this._sms = null;
+    this._gate = null;
+    if (this._wanted && this.available) {
+      try {
+        this._bin = this._parse(`${playback} ${record}`);
+        // splitmuxsink can't be linked by gst_parse (several request pad templates), so request its pad here.
+        const sms = Gst.ElementFactory.make("splitmuxsink", "sms");
+        if (!sms) throw new Error("splitmuxsink missing");
+        // The muxer as an element: without async-finalize, "muxer-factory" is ignored and mp4mux (no Vorbis) used.
+        const muxer = Gst.ElementFactory.make("oggmux", null);
+        if (!muxer) throw new Error("oggmux missing");
+        sms.set_property("muxer", muxer);
+        this._bin.add(sms);
+        const pad = sms.request_pad_simple("audio_%u");
+        if (this._bin.get_by_name("enc").get_static_pad("src").link(pad) !== Gst.PadLinkReturn.OK)
+          throw new Error("cannot link encoder to splitmuxsink");
+        this._sms = sms;
+        this._gate = this._bin.get_by_name("gate");
+      } catch (error) {
+        console.warn(`${Constants.LOG_PREFIX_RADIO_PLAYER} recording is not available:[${error}]`);
+        this._bin = null;
+        this._sms = null;
+        this.available = false;
+      }
     }
+    this._bin ??= this._parse(playback);
     this._outsink = this._bin.get_by_name("outsink");
+    // autoaudiosink creates the real sink only when it starts.
+    this._bin.connect("deep-element-added", (_bin, _parent, element) => nameAudioStream(element));
+    nameAudioStream(this._outsink);
     this._vol = this._bin.get_by_name("vol");
     this._vol.set_property("volume", this._volume);
     this._slots = [];
@@ -80,6 +100,11 @@ export class StreamRecorder {
     const bin = Gst.parse_bin_from_description(description, false);
     bin.add_pad(Gst.GhostPad.new("sink", bin.get_by_name("tee").get_static_pad("sink")));
     return bin;
+  }
+
+  // True when the sink bin has a recording branch although recording is off, or the other way round.
+  needsRebuild() {
+    return this._bin !== null && (this._wanted && this.available) !== (this._sms !== null);
   }
 
   setVolume(value) {
@@ -184,7 +209,7 @@ export class StreamRecorder {
       return;
     }
     this.songs.unshift({ artist: slot.artist, title: slot.title, path: location, duration });
-    while (this.songs.length > Constants.MAX_SONG_HISTORY) this._delete(this.songs.pop().path);
+    this._trimSongs();
     this.onSongsChanged?.();
   }
 
@@ -207,6 +232,21 @@ export class StreamRecorder {
       GLib.source_remove(this._timer);
       this._timer = 0;
     }
+  }
+
+  // The user's setting. Lowering it deletes the oldest recordings right away.
+  setMaxSongs(count) {
+    this.maxSongs = Math.max(1, count);
+    if (this._trimSongs()) this.onSongsChanged?.();
+  }
+  // Deletes the oldest songs beyond maxSongs; true if any were deleted.
+  _trimSongs() {
+    let trimmed = false;
+    while (this.songs.length > this.maxSongs) {
+      this._delete(this.songs.pop().path);
+      trimmed = true;
+    }
+    return trimmed;
   }
 
   clearSongs() {

@@ -3,12 +3,13 @@ version: '3'
 vars:
   UUID: panelblaster@dasjott.de
   SCHEMA: schemas/org.gnome.shell.extensions.panelblaster.gschema.xml
-  BUNDLE: '{{.UUID}}.shell-extension.zip'
+  DIST: dist
+  BUNDLE: '{{.DIST}}/{{.UUID}}.shell-extension.zip'
   VENV: .venv
 
 tasks:
   pack:
-    desc: Build the GNOME Shell extension bundle ({{.UUID}}.shell-extension.zip)
+    desc: Build the GNOME Shell extension bundle ({{.BUNDLE}})
     silent: true
     cmds:
       - echo "packing..."
@@ -25,7 +26,9 @@ tasks:
           esac
           extra="$extra --extra-source=$f"
         done
+        mkdir -p "{{.DIST}}"
         gnome-extensions pack --force \
+          --out-dir="{{.DIST}}" \
           --podir=po \
           --schema="{{.SCHEMA}}" \
           --extra-source=images \

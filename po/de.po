@@ -144,23 +144,20 @@ msgid "Duration: "
 msgstr "Dauer: "
 
 #: prefssettingsspage.js:33
-msgid "Show hover tooltip"
+msgid "Show Hover Tooltip"
 msgstr "Hinweise bei Überstreichen anzeigen"
 
 #: prefssettingsspage.js:34
-msgid "Shows the song, artist, station info when you hover on the radio icon"
-msgstr ""
-"Titel, Künstler und Senderinformationen anzeigen, wenn sich der Mauszeiger "
-"auf dem Radiosymbol befindet."
+msgid "Shows the song, artist and station when you hover over the panel icon."
+msgstr "Zeigt Song, Interpret und Sender, wenn sich der Mauszeiger über dem Panel-Symbol befindet."
 
 #: prefssettingsspage.js:42
-msgid "Right click - Settings"
-msgstr "Sekundärklick – Einstellungen"
+msgid "Right Click Opens Settings"
+msgstr "Sekundärklick öffnet Einstellungen"
 
 #: prefssettingsspage.js:43
-msgid "Opens the settings(this) window when you right click on the radio icon."
-msgstr ""
-"Bei Sekundärklick des Radiosymbols (dieses) Einstellungsfenster öffnen."
+msgid "Opens this settings window when you right-click the panel icon."
+msgstr "Öffnet dieses Einstellungsfenster bei einem Sekundärklick auf das Panel-Symbol."
 
 #: prefssettingsspage.js:51
 msgid "Copy Song on Click"
@@ -184,12 +181,12 @@ msgid ""
 msgstr "Maximale Anzahl Sender im Popup, bevor eine Bildlaufleiste erscheint."
 
 #: prefssettingsspage.js:69
-msgid "Gnome Search Support"
-msgstr "Unterstützung der Gnome-Anwendungssuche"
+msgid "GNOME Search Support"
+msgstr "Unterstützung der GNOME-Suche"
 
 #: prefssettingsspage.js:70
-msgid "Search and play your stations using Gnome search."
-msgstr "Sender suchen und wiedergeben mittels der Gnome-Suchfunktion."
+msgid "Search and play your stations using GNOME search."
+msgstr "Sender mit der GNOME-Suche finden und abspielen."
 
 #: prefsstationspage.js:23
 msgid "Stations"
@@ -293,7 +290,7 @@ msgid "Recording is not available: a GStreamer plugin is missing"
 msgstr "Aufnahme nicht verfügbar: Ein GStreamer-Plugin fehlt"
 
 #: prefssettingsspage.js
-msgid "Record songs"
+msgid "Record Songs"
 msgstr "Songs aufnehmen"
 
 #: prefssettingsspage.js
@@ -307,3 +304,147 @@ msgstr "Keine Wiedergabe"
 #: popstreaminfo.js
 msgid "No title"
 msgstr "Kein Titel"
+
+#: popcontrols.js
+msgid "Previous station"
+msgstr "Vorheriger Sender"
+
+#: popcontrols.js
+msgid "Next station"
+msgstr "Nächster Sender"
+
+#: popcontrols.js
+msgid "Play"
+msgstr "Abspielen"
+
+#: popcontrols.js
+msgid "Stop"
+msgstr "Stopp"
+
+#: popvolumecontrol.js
+msgid "Mute"
+msgstr "Stummschalten"
+
+#: popvolumecontrol.js
+msgid "Volume"
+msgstr "Lautstärke"
+
+#: prefsstationspage.js
+msgid "Playing"
+msgstr "Läuft gerade"
+
+#: prefsstationspage.js
+msgid "Drag to change the order (keyboard: Alt+Up / Alt+Down)"
+msgstr "Ziehen, um die Reihenfolge zu ändern (Tastatur: Alt+Hoch / Alt+Runter)"
+
+#: prefsstationspage.js
+msgid "Edit"
+msgstr "Bearbeiten"
+
+#: prefsstationspage.js
+msgid "Delete"
+msgstr "Löschen"
+
+#: prefsstationspage.js
+msgid "Selected station"
+msgstr "Ausgewählter Sender"
+
+#: prefsstationspage.js
+msgid "No stations yet. Add one with + or find some on the Radio and Youtube pages."
+msgstr "Noch keine Sender. Füge einen mit + hinzu oder finde welche auf den Seiten Radio und Youtube."
+
+#: prefssearchradio.js
+msgid "Search the radio-browser.info directory and add stations to your list."
+msgstr "Durchsuche das Verzeichnis von radio-browser.info und füge Sender zu Deiner Liste hinzu."
+
+#: prefsui.js
+msgid "Searching…"
+msgstr "Suche läuft…"
+
+#: prefssearchradio.js
+msgid "No stations found."
+msgstr "Keine Sender gefunden."
+
+#: prefssearchradio.js
+msgid "The search failed. Please check your internet connection."
+msgstr "Die Suche ist fehlgeschlagen. Bitte prüfe Deine Internetverbindung."
+
+#: prefssearchyoutube.js
+msgid "Search YouTube for videos and live streams and add them to your list."
+msgstr "Durchsuche YouTube nach Videos und Livestreams und füge sie zu Deiner Liste hinzu."
+
+#: prefssearchyoutube.js
+msgid "No videos found."
+msgstr "Keine Videos gefunden."
+
+#: prefssearchyoutube.js
+msgid "Live"
+msgstr "Live"
+
+#: prefssearchyoutube.js
+msgid "Views: "
+msgstr "Aufrufe: "
+
+#: prefsui.js
+msgid "Click to copy the link"
+msgstr "Klicken, um den Link zu kopieren"
+
+#: prefsui.js
+msgid "Link copied"
+msgstr "Link kopiert"
+
+#: panelblastermenu.js
+msgid "Playback failed"
+msgstr "Wiedergabe fehlgeschlagen"
+
+#: panelblastermenu.js
+msgid "yt-dlp failed"
+msgstr "yt-dlp ist fehlgeschlagen"
+
+#: panelblastermenu.js
+msgid "yt-dlp is probably outdated. Please update it."
+msgstr "yt-dlp ist vermutlich veraltet. Bitte aktualisieren."
+
+#: panelblastermenu.js
+msgid "Live streams can't be downloaded"
+msgstr "Livestreams können nicht heruntergeladen werden"
+
+#: popdownloads.js
+msgid "Click to save it in your Music folder"
+msgstr "Klicken, um ihn im Musik-Ordner zu speichern"
+
+#: prefssettingsspage.js
+msgid "Max Recorded Songs"
+msgstr "Max. aufgenommene Songs"
+
+#: prefssettingsspage.js
+msgid "How many finished songs are kept for download. Older ones are deleted."
+msgstr "Wie viele fertige Songs zum Herunterladen behalten werden. Ältere werden gelöscht."
+
+#: panelblastermenu.js
+msgid "Add stations…"
+msgstr "Sender hinzufügen…"
+
+#: popstreaminfo.js
+msgid "No stations"
+msgstr "Keine Sender"
+
+#: popstreaminfo.js
+msgid "Add stations in the settings"
+msgstr "Füge Sender in den Einstellungen hinzu"
+
+#: prefssettingsspage.js
+msgid "Notify on New Track"
+msgstr "Bei neuem Titel benachrichtigen"
+
+#: prefssettingsspage.js
+msgid "Shows a notification with title, artist and station whenever the station announces a new song."
+msgstr "Zeigt bei jedem neuen Song des Senders eine Benachrichtigung mit Titel, Interpret und Sender."
+
+#: prefssettingsspage.js
+msgid "General"
+msgstr "Allgemein"
+
+#: prefssettingsspage.js
+msgid "Desktop Integration"
+msgstr "Desktop-Integration"

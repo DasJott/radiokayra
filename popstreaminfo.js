@@ -4,16 +4,17 @@ import GObject from "gi://GObject";
 import St from "gi://St";
 import Clutter from "gi://Clutter";
 import Pango from "gi://Pango";
-import GdkPixbuf from "gi://GdkPixbuf";
 
-import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import * as Animation from "resource:///org/gnome/shell/ui/animation.js";
 
 import * as Utils from "./utils.js";
 import * as Constants from "./constants.js";
+import * as ImageTile from "./imagetile.js";
+import { HoverTooltip } from "./tooltip.js";
 import { gettext as _, } from "resource:///org/gnome/shell/extensions/extension.js";
 
+// The "now playing" card: [cover] [station name, song, controls]. Sizes and colors are in stylesheet.css (.pb-card*).
 export const StreamInfoPopup = GObject.registerClass(
     {
         GTypeName: "PanelBlasterStreamInfoPopup",
@@ -24,143 +25,112 @@ export const StreamInfoPopup = GObject.registerClass(
                 hover: false,
                 activate: false,
                 can_focus: false,
+                style_class: "pb-card-item",
             });
             // No hover highlight: this is an info area, not a regular menu entry.
             this.track_hover = false;
-            this._tooltip = null;
+            this._tooltip = new HoverTooltip();
+            this._coverPath = null; // logo file shown in the cover
             this._channelName = "";
             this._artist = "";
             this._title = "";
             this._player = player;
             this._extensionPath = extensionPath;
             this._settings = settings;
+            this._shellVersion = shellVersion;
 
-            this._streamLayout = new St.BoxLayout({
-                x_align: Clutter.ActorAlign.CENTER,
-                style_class: "layout-box",
-                //width: Constants.DEFAULT_PANEL_WIDTH,
+            this._card = new St.BoxLayout({ style_class: "pb-card", x_expand: true });
+            this.add_child(this._card);
+
+            // Cover, with the loading spinner on top of it.
+            this._coverBin = new St.Widget({
+                layout_manager: new Clutter.BinLayout(),
+                y_align: Clutter.ActorAlign.CENTER,
+                reactive: true,
             });
-            //Gnome 48 or below?
-            if (shellVersion < 48) this._streamLayout.vertical = true;
-            else this._streamLayout.orientation = Clutter.Orientation.VERTICAL;
-
-
-            this.add_child(this._streamLayout);
-
-            // Copy the current song to the clipboard when the now playing area is clicked.
-            this._copySongHandler = this.connect('button-press-event', () => {
-                return this.copySongToClipboard();
-            });
-            this.connect('enter-event', () => { this.showCopyTooltip(); return Clutter.EVENT_PROPAGATE; });
-            this.connect('leave-event', () => { this.hideCopyTooltip(); return Clutter.EVENT_PROPAGATE; });
-            this.connect('notify::mapped', () => { if (!this.mapped) this.hideCopyTooltip(); });
-            this.connect('destroy', () => this.hideCopyTooltip());
-
-            //Loading info
-            this._loadingSpinner = new Animation.Spinner(16);
+            this._cover = new St.Bin({ style_class: "pb-cover" });
+            this._loadingSpinner = new Animation.Spinner(24);
             this._loadingSpinner.set_x_align(Clutter.ActorAlign.CENTER);
             this._loadingSpinner.set_y_align(Clutter.ActorAlign.CENTER);
+            this._coverBin.add_child(this._cover);
+            this._coverBin.add_child(this._loadingSpinner);
+            this._card.add_child(this._coverBin);
 
-            this._loadtxt = new St.Label({
-                text: "",
-                style: "padding:5px",
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
-                reactive: true,
-            });
-            this._streamLayout.add_child(this._loadtxt);
+            // Right column: text, then the controls (added by setControls()).
+            this._infoBox = this._vbox({ style_class: "pb-card-info", x_expand: true, y_align: Clutter.ActorAlign.CENTER });
+            this._card.add_child(this._infoBox);
 
-            //Channel Name
-            this._channelNameLabel = new St.Label({
-                style_class: Constants.CSS_CHANNEL_NAME_LABEL,
-                //y_align: Clutter.ActorAlign.CENTER,
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
-                reactive: true,
-            });
-            //this._artistLabel.clutter_text.set_max_length(90);
-            this._channelNameLabel.clutter_text.line_wrap = true;
-            this._channelNameLabel.clutter_text.line_wrap_mode = Pango.WrapMode.WORD;
-            this._channelNameLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
+            // Cover and text area show the song as tooltip and copy it when clicked.
+            this._textBox = this._vbox({ reactive: true, x_expand: true });
+            this._infoBox.add_child(this._textBox);
+            for (const area of [this._coverBin, this._textBox]) {
+                area.connect("button-press-event", () => this.copySongToClipboard());
+                area.connect("enter-event", () => { this.showCopyTooltip(); return Clutter.EVENT_PROPAGATE; });
+                area.connect("leave-event", () => { this.hideCopyTooltip(); return Clutter.EVENT_PROPAGATE; });
+            }
+            this.connect("notify::mapped", () => { if (!this.mapped) this.hideCopyTooltip(); });
+            this.connect("destroy", () => this.hideCopyTooltip());
 
-            this._streamLayout.add_child(this._channelNameLabel);
-
-            //Stream Thumbnail
-            this._thumbnail = new St.Icon({
-                icon_size: 100,
-                //style: "width: 200px; height: 100px",
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
-            });
-
-            this._thumbnail.hide();
-            // Bin lets the loading spinner sit on top of the thumbnail without adding height.
-            this._thumbnailBin = new St.Widget({
-                layout_manager: new Clutter.BinLayout(),
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
-            });
-            this._thumbnailBin.add_child(this._thumbnail);
-            this._thumbnailBin.add_child(this._loadingSpinner);
-            this._streamLayout.add_child(this._thumbnailBin);
-
-            //Song duration
-            this._durationLabel = new St.Label({
-                style_class: Constants.CSS_CHANNEL_NAME_LABEL,
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
-                reactive: true,
-            });
-            this._streamLayout.add_child(this._durationLabel);
-            this.hideDuration();
-
-            //Artist Info
-            this._artistLabel = new St.Label({
-                style_class: Constants.CSS_CHANNEL_NAME_LABEL,
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
-                reactive: true,
-            });
-            //this._artistLabel.clutter_text.set_max_length(90);
-            this._artistLabel.clutter_text.line_wrap = true;
-            this._artistLabel.clutter_text.line_wrap_mode = Pango.WrapMode.WORD;
-            this._artistLabel.clutter_text.ellipsize = Pango.EllipsizeMode.NONE;
-            this._streamLayout.add_child(this._artistLabel);
-
-            //Song title Info
-            this._songLabel = new St.Label({
-                style_class: "panelblaster-song-label",
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
-                reactive: true,
-            });
-            this._streamLayout.add_child(this._songLabel);
-
-            //Stream live icon
+            // Station name, followed by the live icon or the duration of a video.
+            const titleRow = new St.BoxLayout({ x_expand: true });
+            this._textBox.add_child(titleRow);
+            this._channelNameLabel = this._ellipsizedLabel("pb-card-title");
+            titleRow.add_child(this._channelNameLabel);
             this._onair = new St.Icon({
-                icon_size: 15,
-                //style: "width: 200px; height: 100px",
-                x_align: Clutter.ActorAlign.CENTER,
-                x_expand: true,
+                style_class: "pb-card-live",
+                icon_size: 14,
+                y_align: Clutter.ActorAlign.CENTER,
             });
-            this._streamLayout.add_child(this._onair);
+            titleRow.add_child(this._onair);
+            this._durationLabel = new St.Label({ style_class: "pb-card-meta", y_align: Clutter.ActorAlign.CENTER });
+            titleRow.add_child(this._durationLabel);
+
+            // Song ("Artist – Title"), or a dimmed status like "No playback".
+            this._songLabel = this._ellipsizedLabel("pb-card-song");
+            this._textBox.add_child(this._songLabel);
+
             this.hideOnAir();
+            this.hideDuration();
             this.stateReady();
             // Always visible, so the menu does not change height when playback starts.
             this.showThumbnailGeneric();
             this.resetTags();
         }
 
+        _vbox(params) {
+            const box = new St.BoxLayout(params);
+            //Gnome 48 or below?
+            if (this._shellVersion < 48) box.vertical = true;
+            else box.orientation = Clutter.Orientation.VERTICAL;
+            return box;
+        }
+        // One line, cut off with "…": the card keeps its height, so the controls never move under the pointer.
+        _ellipsizedLabel(styleClass) {
+            const label = new St.Label({ style_class: styleClass, x_expand: true, y_align: Clutter.ActorAlign.CENTER });
+            label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+            return label;
+        }
+        setControls(controls) {
+            this._infoBox.add_child(controls);
+        }
+
+        _songText() {
+            if (!Utils.isEmptyString(this._artist) && !Utils.isEmptyString(this._title))
+                return `${this._artist} – ${this._title}`;
+            return Utils.isEmptyString(this._artist) ? (this._title ?? "") : this._artist;
+        }
         showCopyTooltip() {
             if (this._copiedTimeoutId) return; // "Copied" is being shown
-            if (!this._settings?.get_boolean(Constants.SCHEMA_RIGHTCLICK_COPYSONG))
-                return;
-            if (Utils.isEmptyString(this._artist) && Utils.isEmptyString(this._title))
-                return;
+            const song = this._songText();
+            if (Utils.isEmptyString(song)) return;
+            // Always the full song (also when it fits into the card), plus how to copy it.
+            const lines = [song];
+            if (this._settings?.get_boolean(Constants.SCHEMA_RIGHTCLICK_COPYSONG))
+                lines.push(_("Click to copy artist and title"));
             this.hideCopyTooltip();
             this._tooltipTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
                 this._tooltipTimeoutId = 0;
-                this._showTooltipText(_("Click to copy artist and title"));
+                this._showTooltipText(lines.join("\n"));
                 return GLib.SOURCE_REMOVE;
             });
         }
@@ -174,20 +144,7 @@ export const StreamInfoPopup = GObject.registerClass(
             });
         }
         _showTooltipText(text) {
-            if (!this._tooltip) {
-                this._tooltip = new St.Label({ style_class: "song-info-panel-tooltip" });
-                // Top chrome is stacked above the popup menu itself.
-                Main.layoutManager.addTopChrome(this._tooltip);
-                this._tooltip.opacity = 0;
-                this._tooltip.ease({ opacity: 255, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
-            }
-            this._tooltip.text = text;
-            const [x, y] = this.get_transformed_position();
-            const [, tipW] = this._tooltip.get_preferred_width(-1);
-            const monitor = Main.layoutManager.findMonitorForActor(this);
-            let tx = Math.floor(x + this.width / 2 - tipW / 2);
-            if (monitor) tx = Math.max(monitor.x + 6, Math.min(tx, monitor.x + monitor.width - tipW - 6));
-            this._tooltip.set_position(tx, Math.floor(y + this.height));
+            this._tooltip.showText(this, text);
         }
         hideCopyTooltip() {
             for (const key of ["_tooltipTimeoutId", "_copiedTimeoutId"]) {
@@ -196,37 +153,21 @@ export const StreamInfoPopup = GObject.registerClass(
                     this[key] = 0;
                 }
             }
-            if (this._tooltip) {
-                this._tooltip.remove_all_transitions();
-                Main.layoutManager.removeChrome(this._tooltip);
-                this._tooltip.destroy();
-                this._tooltip = null;
-            }
+            this._tooltip.hide();
         }
         clear() {
             this.hideCopyTooltip();
-            this._streamLayout?.destroy();
-            this._streamLayout = null;
-            this._onair?.destroy();
-            this._onair = null;
-
-            this._channelNameLabel?.destroy();
-            this._channelNameLabel = null;
-
-            this._thumbnail?.destroy();
-            this._thumbnail = null;
-
-            this._artistLabel?.destroy();
-            this._artistLabel = null;
-
-            this._songLabel?.destroy();
-            this._songLabel = null;
-
-            this._loadtxt?.destroy();
-            this._loadtxt = null;
-
-            this._loadingSpinner?.destroy();
+            this._card?.destroy();
+            this._card = null;
+            this._coverBin = null;
+            this._cover = null;
             this._loadingSpinner = null;
+            this._infoBox = null;
+            this._textBox = null;
+            this._channelNameLabel = null;
+            this._songLabel = null;
+            this._onair = null;
+            this._durationLabel = null;
         }
         copySongToClipboard() {
             if (!this._settings || !this._settings.get_boolean(Constants.SCHEMA_RIGHTCLICK_COPYSONG))
@@ -241,62 +182,53 @@ export const StreamInfoPopup = GObject.registerClass(
             return Clutter.EVENT_STOP;
         }
         statePlaying(channelBox) {
-            this._thumbnail.opacity = 255;
-            this._onair.show();
-            this._thumbnail.show();
-            this._channelNameLabel.show();
-            this._songLabel.show();
+            this._cover.opacity = 255;
             this._loadingSpinner.stop();
             this._loadingSpinner.hide();
-            this._loadtxt.hide();
             // Playing, but no song info arrived (yet).
             if (Utils.isEmptyString(this._artist) && Utils.isEmptyString(this._title)) this._showNoSong(_("No title"));
-            this.showThumbnail(channelBox);
-            this.setChannelName(channelBox._channelInfo.getName());
-            this.show();
+            this.showChannel(channelBox);
             if (channelBox._is_live) { this.showOnAir(); this.hideDuration(); }
-            else if (channelBox._duration !== 0) { this.showDuration(channelBox); this.hideOnAir();}
-            else { this.hideOnAir(); this.hideDuration();}
+            else if (channelBox._duration !== 0) { this.showDuration(channelBox); this.hideOnAir(); }
+            else { this.hideOnAir(); this.hideDuration(); }
 
             //Uncomment if you want to do something with the video info
             //YtdlpHandler.getChannelJson_async(channelBox._channelInfo.getId(), channelBox._channelInfo.getUri(), this);
         }
         stateLoading() {
             this._setSongText("");
-            this._thumbnail.opacity = 110;
+            this._cover.opacity = 110;
             this._loadingSpinner.play();
             this._loadingSpinner.show();
         }
         stateReady() {
-            this._thumbnail.opacity = 255;
-            this._onair.show();
-            this._thumbnail.show();
-            this._channelNameLabel.show();
-            this._songLabel.show();
-            this._loadtxt.set_text(_("Ready..."));
+            this._cover.opacity = 255;
             this._loadingSpinner.stop();
             this._loadingSpinner.hide();
-            this._loadtxt.hide();
+            this.hideOnAir();
+            this.hideDuration();
         }
         // Dimmed text in the song line when there is no song info; real info is shown normally.
+        // An empty line keeps its height (no-break space), so the card does not jump.
         _setSongText(text, dim = false) {
-            this._songLabel.text = text;
+            this._songLabel.text = Utils.isEmptyString(text) ? "\u00A0" : text;
             this._songLabel.opacity = dim ? 150 : 255;
-            this._songLabel.show();
         }
         _showNoSong(text) {
             this._artist = "";
             this._title = "";
-            this._artistLabel.text = "";
-            this._artistLabel.hide();
             this._setSongText(text, true);
         }
         setChannelName(channelName) {
             this._channelName = channelName;
-            this._channelNameLabel.text = Utils.processSpecialCharacters(
-                channelName,
-                false,
-            );
+            this._channelNameLabel.text = Utils.processSpecialCharacters(channelName, false);
+        }
+        // The station list is empty.
+        showNoStations() {
+            this.stateReady();
+            this.setChannelName(_("No stations"));
+            this._showNoSong(_("Add stations in the settings"));
+            this.showThumbnailGeneric();
         }
         // Nothing is playing.
         resetTags() {
@@ -308,78 +240,64 @@ export const StreamInfoPopup = GObject.registerClass(
                 this._showNoSong(_("No title"));
                 return;
             }
-            this._artist = artist;
-            this._title = title;
-
-            if (Utils.isEmptyString(artist)) this._artistLabel.hide();
-            else {
-                artist = Utils.truncateString(artist, Constants.MAX_SONG_TITLE);
-                this.show();
-                this._artistLabel.show();
-            }
-
-            if (Utils.isEmptyString(title)) this._songLabel.hide();
-            else {
-                title = Utils.truncateString(title, Constants.MAX_SONG_TITLE);
-                this.show();
-                this._songLabel.show();
-            }
-            this._artistLabel.text = artist;
-            this._songLabel.text = title;
-            this._songLabel.opacity = 255;
+            // Kept complete for copying and the tooltips; only the display is shortened.
+            this._artist = artist ?? "";
+            this._title = title ?? "";
+            this._setSongText(Utils.truncateString(this._songText(), Constants.MAX_SONG_TITLE * 2));
         }
-        doesThumbnailExist(channelBox) {
-            let thumbNailPath = Utils.getConfigPath() + "/" + channelBox._channelInfo.getId();
-            let thumbNailFile = Gio.file_new_for_path(thumbNailPath);
-            return thumbNailFile.query_exists(null);
+        // Station name and logo.
+        showChannel(channelBox) {
+            this.setChannelName(channelBox._channelInfo.getName());
+            this.showThumbnail(channelBox);
         }
-        showThumbnail(channelBox) {
-            this.show();
-
-            if (this.doesThumbnailExist(channelBox)) {
-                try {
-                    let thumbNailPath = Utils.getConfigPath() + "/" + channelBox._channelInfo.getId();
-                    this._thumbnail.gicon = Gio.icon_new_for_string(thumbNailPath);
-                    this._thumbnail.show();
-                    const pixbuf = GdkPixbuf.Pixbuf.new_from_file(thumbNailPath);
-                    const width = pixbuf.get_width();
-                    const height = pixbuf.get_height();
-                    // Fit by the longer side so wide images never overflow the menu width.
-                    if (width >= height) this._thumbnail.set_scale(1, height / width);
-                    else this._thumbnail.set_scale(width / height, 1);
-                    this._thumbnail.set_pivot_point(0.5, 0.5);
-                }
-                catch (error) {
-                    console.warn(`${Constants.LOG_PREFIX_POPUPS} ${Constants.LOG_SHOW_THUMBNAIL_ERROR}:[${error}]`);
-                    this.showThumbnailGeneric();
-                }
-            }
-            else { this.showThumbnailGeneric(); }
+        // Logo and tint are loaded only for another file, or with force after the file changed.
+        showThumbnail(channelBox, force = false) {
+            const path = channelBox.thumbnailPath();
+            if (path === this._coverPath && !force) return;
+            this._coverPath = path;
+            const shown = ImageTile.setTileImage(this._cover, path, Constants.ICON_CHANNEL_THUMB_PLACEHOLDER, 32);
+            this._setCardTint(shown ? ImageTile.getTintColor(path) : null);
         }
         showThumbnailGeneric() {
-            this._thumbnail.set_icon_name(Constants.ICON_CHANNEL_THUMB_PLACEHOLDER);
-            this._thumbnail.set_scale(1, 1);
-            this._thumbnail.set_pivot_point(1, 1);
+            this._coverPath = null;
+            ImageTile.setTileImage(this._cover, null, Constants.ICON_CHANNEL_THUMB_PLACEHOLDER, 32);
+            this._setCardTint(null);
+        }
+        // A soft gradient in the logo's color; without one the neutral gradient from the stylesheet is used.
+        _setCardTint(color) {
+            if (!color) {
+                this._card.style = null;
+                return;
+            }
+            const rgb = color.join(", ");
+            this._card.style = `background-gradient-direction: vertical; background-gradient-start: rgba(${rgb}, ${Constants.CARD_TINT_ALPHA}); background-gradient-end: rgba(${rgb}, ${Constants.CARD_TINT_END_ALPHA});`;
         }
         showOnAir() {
-            let onAirPath = this._extensionPath + Constants.ICON_RADIO_ON_AIR_PATH;
-            this._onair.gicon = Gio.icon_new_for_string(onAirPath);
+            this._onair.gicon = Gio.icon_new_for_string(this._extensionPath + Constants.ICON_RADIO_ON_AIR_PATH);
             this._onair.show();
-            const pixbuf = GdkPixbuf.Pixbuf.new_from_file(onAirPath);
-
-            const width = pixbuf.get_width();
-            const height = pixbuf.get_height();
-
-            this._onair.set_scale(width / height, 1);
-            this._onair.set_pivot_point(0.5, 0.5);
         }
         hideOnAir() { this._onair.hide(); }
         showDuration(channelBox) {
-            this._durationLabel.text = channelBox._duration.toString();
-            this._durationLabel.show();
+            const text = formatDuration(channelBox._duration);
+            this._durationLabel.text = text;
+            this._durationLabel.visible = text !== "";
         }
         hideDuration() {
             this._durationLabel.hide();
         }
     },
 );
+
+// Duration as "m:ss" or "h:mm:ss"; "" if unknown. yt-dlp delivers it already formatted ("3:45",
+// "1:02:03", or "45" below a minute); plain numbers are seconds.
+function formatDuration(value) {
+    const text = String(value ?? "").trim();
+    if (/^\d+(:\d{1,2}){1,2}$/.test(text)) return text;
+    if (!/^\d+(\.\d+)?$/.test(text)) return ""; // "NA", "None", ""
+    const total = Math.floor(Number(text));
+    if (total <= 0) return "";
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = String(total % 60).padStart(2, "0");
+    return hours > 0 ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`;
+}

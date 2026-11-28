@@ -1,13 +1,12 @@
 import Adw from "gi://Adw";
 import Gtk from "gi://Gtk";
-import Gio from "gi://Gio";
 import GLib from "gi://GLib";
-import Gdk from 'gi://Gdk';
 import * as Utils from "./utils.js";
 import * as YtdlpHandler from "./ytdlphandler.js";
 import * as Constants from "./constants.js";
 import { SearchAddButton } from "./searchaddbutton.js";
 import { SearchDebouncer } from "./searchdebounce.js";
+import * as PrefsUi from "./prefsui.js";
 import { gettext as _, } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 
 export const SearchYoutubePageHandler = class ChannelInfo {
@@ -34,11 +33,10 @@ export const SearchYoutubePageHandler = class ChannelInfo {
     }
     // Shows the search, or a hint if yt-dlp (required for everything YouTube) is missing.
     buildContent() {
-        for (const group of [this.searchGroup, this.searchResults, this.warningGroup]) {
+        for (const group of [...(this._layout?.groups ?? []), this.warningGroup]) {
             if (group) this.searchPage.remove(group);
         }
-        this.searchGroup = null;
-        this.searchResults = null;
+        this._layout = null;
         this.warningGroup = null;
         this._searchDebouncer?.clear();
         this._searchDebouncer = null;
@@ -68,50 +66,23 @@ export const SearchYoutubePageHandler = class ChannelInfo {
         this.searchPage.add(this.warningGroup);
     }
     buildSearch() {
-        this.searchGroup = new Adw.PreferencesGroup();
-        this.searchGroup.title = _("Search");
-        this.searchEntry = new Gtk.Entry({
-            buffer: new Gtk.EntryBuffer(),
-            "hexpand": true,
-            placeholder_text: _("Video name")
-        });
+        this._layout = PrefsUi.createSearchLayout(this.searchPage, _("Video name"));
+        this.searchEntry = this._layout.entry;
+        this._card = this._layout.card;
+        this._card.setPlaceholder(_("Search YouTube for videos and live streams and add them to your list."));
 
-        this.searchButton = new Gtk.Button({
-            halign: Gtk.Align.CENTER,
-            hexpand: false,
-            label: _("Search")
-        });
-        let hbox = new Gtk.Box({
-            orientation: Gtk.Orientation.HORIZONTAL,
-            "spacing": 10,
-            "margin-start": 0,
-            "margin-end": 0,
-            "margin-top": 0,
-            "margin-bottom": 0,
-        });
-
-        this.searchButton.connect('clicked', () => this.createSearchResult());
+        this._layout.button.connect('clicked', () => this.createSearchResult());
         this.searchEntry.connect('activate', () => this.createSearchResult());
-
         // Search automatically once the user stopped typing.
         this._searchDebouncer = new SearchDebouncer(this.searchEntry, () => this.createSearchResult());
-
-        hbox.append(this.searchEntry);
-        hbox.append(this.searchButton);
-
-        this.searchGroup.add(hbox);
-        this.searchPage.add(this.searchGroup);
     }
     createSearchResult() {
         this._searchDebouncer?.cancel(); //Explicit search (Enter/button) replaces a pending automatic one
         if (this.searchEntry.get_text().trim().length === 0) return;
-        if (this.searchResults)
-            this.searchPage.remove(this.searchResults);
-
+        this._card.clear();
         this._addButtons = [];
-        this.searchResults = new Adw.PreferencesGroup();
-        this.searchResults.title = _("Search Results");
-        this.searchPage.add(this.searchResults);
+        this._card.setPlaceholder(_("Searching…"));
+        this._layout.setBusy(true);
 
         try {
             if (this.proc)
@@ -122,28 +93,37 @@ export const SearchYoutubePageHandler = class ChannelInfo {
         }
 
         this.searchProc = YtdlpHandler.searchYoutube(this.searchEntry.get_text(), this);
-
+    }
+    callBackSearchFinished() {
+        this._layout?.setBusy(false);
+        this._card?.setPlaceholder(_("No videos found."));
     }
 
     callBackSearchResultLine(searchString, line) {
         //{"channel:":"Lofi Girl", "url:":"https://www.youtube.com/watch?v=HuFYqnbVbzY", "title":"jazz lofi radio 🎷 beats to chill/study to","thumbnail":"https://i.ytimg.com/vi/HuFYqnbVbzY/maxresdefault.jpg", "is_live":True, "duration":"NA", "like_count":26470},
         try {
-            const act = new Adw.ActionRow();
             let youtubeVideoData = null;
             try { youtubeVideoData = JSON.parse(line); }
             catch(error) {
                 console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_CALLBACK_RESULTS}:  [${error}] [${line}]`);
-                return;
+                return false;
             }
-            if (youtubeVideoData === null) return;
+            if (youtubeVideoData === null) return false;
+            // Only single videos: a search also lists channels and playlists ("YoutubeTab"), which can't be played as a station.
+            if (youtubeVideoData.ie_key !== "Youtube") return false;
 
-            act.title = Utils.processSpecialCharacters(youtubeVideoData.title, true);
-            let subtitle = "Channel: " + youtubeVideoData.channel + "\n"
-                + _("Likes: ") + youtubeVideoData.like_count + "\n"
-                + _("Link: ") + youtubeVideoData.url + "\n"
-                + _("Is Live: ") + youtubeVideoData.is_live + "\n"
-                + _("Duration: ") + youtubeVideoData.duration + "\n";
-            act.subtitle = Utils.processSpecialCharacters(subtitle, true);
+            const known = (value) => !Utils.isEmptyString(value) && value !== "NA";
+            const length = youtubeVideoData.live_status === "is_live" ? _("Live")
+                : known(youtubeVideoData.duration) ? youtubeVideoData.duration : null;
+            const views = youtubeVideoData.view_count > 0
+                ? _("Views: ") + youtubeVideoData.view_count.toLocaleString() : null;
+            const details = [length, views].filter((part) => part !== null).join(" · ");
+            const channel = known(youtubeVideoData.channel) ? youtubeVideoData.channel : "";
+            const subtitle = [channel, details].filter((part) => part.length > 0).join("\n");
+
+            // 16:9 like the video thumbnails; loaded in the background, so the window never blocks.
+            const tile = PrefsUi.createImageTile(80, 45);
+            tile.showUri(youtubeVideoData.thumbnail);
 
             const addButton = new SearchAddButton(
                 () => this.isVideoAdded(youtubeVideoData),
@@ -152,29 +132,14 @@ export const SearchYoutubePageHandler = class ChannelInfo {
                     this.addYoutubeVideo(youtubeVideoData);
                 });
             this._addButtons.push(addButton);
-            act.add_suffix(addButton.widget);
-            this.loadThumbnail(act, youtubeVideoData.thumbnail);
-            this.searchResults.add(act);
-
+            const row = PrefsUi.createResultRow(youtubeVideoData.title, subtitle, youtubeVideoData.url, tile, addButton);
+            this._card.listBox.append(row);
+            return true;
         }
-        catch (error) { console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_CALLBACK_RESULTS} 2:  [${error}] [${line}]`); }
-    }
-
-    loadThumbnail(act, thumbnailPath) {
-        let iconTexture = null;
-        try {
-            if (thumbnailPath) {
-                const file = Gio.File.new_for_uri(thumbnailPath);
-                iconTexture = Gdk.Texture.new_from_file(file);
-            }
-            let thumbNail = Gtk.Image.new();
-            if (iconTexture !== null) thumbNail.set_from_paintable(iconTexture);
-            else thumbNail.set_from_icon_name(Constants.ICON_CHANNEL_THUMB_PLACEHOLDER);
-
-            thumbNail.set_pixel_size(Constants.SEARCH_PIXEL_SIZE);
-            act.add_prefix(thumbNail);
+        catch (error) {
+            console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_CALLBACK_RESULTS} 2:  [${error}] [${line}]`);
+            return false;
         }
-        catch (error) { console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_LOAD_THUMBNAIL} 2:  [${error}] [${thumbnailPath}]`); }
     }
 
     refreshAddButtons() {
@@ -193,7 +158,7 @@ export const SearchYoutubePageHandler = class ChannelInfo {
 
         //TODO: UPDATE IF ALREADY EXISTS
         if (!this.panelBlasterPrefs._stationsPageHandler.channelExists(encodedUri)) { //new channel, new uri
-            Utils.saveThumbnail(youtubeVideoData.thumbnail, Utils.getConfigPath() + "/" + id);
+            Utils.saveThumbnail(youtubeVideoData.thumbnail, Utils.getThumbnailPath(id));
             this.panelBlasterPrefs._stationsPageHandler.addChannelInfo(id, encodedName, encodedUri, true);
         }
 

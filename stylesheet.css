@@ -1,62 +1,7 @@
-radio-indicator-hbox {
-    width: 150px;
-}
-
-history-menu-section {
-    height: 50px;
-    max-height: 50px;
-}
-
-main-menu-section StButton.ci-pin-btn {
-    max-height: 50px;
-    color: rgba(255, 255, 255, 0.3);
-}
-
-.controls-box-width {
-    width: 300px;
-}
-
-.channel-icon {
-    padding-right: 5px;
-}
-
-.download-button-ico {
-    padding-left: 2px;
-}
-
-.channel-name-label {
-    padding: 4px 12px;
-    text-align: center;
-}
-.adw-action-row.row {
-    width: 100%;
-}
-
-.channel-list-item {
-    padding-right:5px
-}
-
-.settings-menu-item {
-}
-
-.panelblaster-popup-loading-box {
-
-}
-
-.label-channels-header {
-}
-.channel-manage-box {
-    right: 0px;
-}
-
+/* Width of the menu content (volume row, download list). */
 .layout-box {
     min-width: 20em;
     max-width: 20em;
-}
-
-.play-button-icon {
-    min-width: 5em;
-    max-width: 5em;
 }
 
 .song-info-panel-tooltip {
@@ -67,52 +12,139 @@ main-menu-section StButton.ci-pin-btn {
     color: white;
 }
 
-/* Controls row: [settings] [previous play next] [download]. Every size and distance lives here. */
+/* Translucent grey works on the dark and the light style; buttons use the theme's "icon-button". */
 
-/* Shared by all clickable icons: padding is the space between icon and the hover highlight. */
-.panelblaster-ctl-btn {
-    padding: 3px;
-    border-radius: 4px; /* 0 = square, 999px = round, in between = rounded corners */
+/* ---- Now playing card: [cover] [station, song, controls] ---- */
+
+/* The menu item holding the card: no padding of its own, the card brings it. */
+.popup-menu-item.pb-card-item {
+    padding: 0 0 6px 0;
 }
 
-.panelblaster-ctl-btn:hover {
-    background-color: rgba(255, 255, 255, 0.14);
+/* Same total width as the rows below (20em + 2 x 12px). With a colored logo the code sets the gradient. */
+.pb-card {
+    min-width: 20em;
+    max-width: 20em;
+    padding: 12px;
+    spacing: 12px;
+    border-radius: 16px;
+    background-gradient-direction: vertical;
+    background-gradient-start: rgba(128, 128, 128, 0.18);
+    background-gradient-end: rgba(128, 128, 128, 0.05);
 }
 
-.panelblaster-ctl-btn:active {
-    background-color: rgba(255, 255, 255, 0.24);
+/* Station logo; background-size (cover / contain) is set by the code depending on the image shape. */
+.pb-cover {
+    width: 72px;
+    height: 72px;
+    border-radius: 12px;
+    background-color: rgba(128, 128, 128, 0.2);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
 
-/* Icon sizes. */
-.panelblaster-ctl-play {
-    icon-size: 54px;
+.pb-card-info {
+    spacing: 4px;
 }
 
-.panelblaster-ctl-prevnext {
-    icon-size: 34px;
+.pb-card-title {
+    font-weight: bold;
+    font-size: 1.1em;
 }
 
-.panelblaster-ctl-side {
-    icon-size: 14px;
+.pb-card-song {
+    font-size: 0.95em;
 }
 
-/* Space between previous / play / next. */
-.panelblaster-ctl-center {
-    spacing: 0px;
+.pb-card-live {
+    margin-left: 6px;
 }
 
-/* Distance of settings / download from the left / right edge of the menu. */
-.panelblaster-ctl-left {
-    padding: 6px;
-    margin-left: 12px;
+.pb-card-meta {
+    margin-left: 6px;
+    font-size: 0.9em;
+    font-feature-settings: "tnum";
 }
 
-.panelblaster-ctl-right {
-    padding: 6px;
-    margin-right: 12px;
+/* Controls row in the card, and the mute button. Total size = icon + 2 x padding, always round. */
+.pb-controls {
+    spacing: 2px;
 }
 
-/* Song title line (also shows "No playback" / "No title"). Padding: top right bottom left. */
-.panelblaster-song-label {
-    padding: 2px 0px 0px 0px;
+.icon-button.pb-ctl {
+    padding: 8px;
+    min-height: 0;
+}
+
+.icon-button.pb-ctl.pb-play {
+    padding: 10px;
+    margin: 0 2px;
+}
+
+/* The theme's flat buttons are opaque: grey discs on the tinted card. */
+.icon-button.flat.pb-ctl {
+    background-color: transparent;
+}
+
+.icon-button.flat.pb-ctl:hover {
+    background-color: rgba(128, 128, 128, 0.25);
+}
+
+.icon-button.flat.pb-ctl:active {
+    background-color: rgba(128, 128, 128, 0.38);
+}
+
+.pb-volume-row {
+    spacing: 6px;
+}
+
+/* ---- Station list as a rounded box ---- */
+
+.pb-channel-list {
+    margin-top: 6px;
+    padding: 4px;
+    border-radius: 16px;
+    background-color: rgba(128, 128, 128, 0.1);
+}
+
+.popup-menu-item.pb-channel-row {
+    spacing: 10px;
+}
+
+/* Logo tile; stations without a logo show a note icon on the neutral tile. */
+.pb-channel-logo {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    background-color: rgba(128, 128, 128, 0.18);
+}
+
+/* Current station: faint accent background; the grey before it is the GNOME 46 fallback (no accent color).
+   States are repeated because this rule overrides the theme's (".selected" on 46, ":selected" on 47+). */
+.popup-menu-item.pb-channel-current {
+    background-color: rgba(128, 128, 128, 0.2);
+    background-color: st-transparentize(-st-accent-color, 0.82);
+}
+
+.popup-menu-item.pb-channel-current:hover,
+.popup-menu-item.pb-channel-current:selected,
+.popup-menu-item.pb-channel-current.selected,
+.popup-menu-item.pb-channel-current:focus {
+    background-color: rgba(128, 128, 128, 0.3);
+    background-color: st-transparentize(-st-accent-color, 0.72);
+}
+
+.popup-menu-item.pb-channel-current:active {
+    background-color: rgba(128, 128, 128, 0.38);
+    background-color: st-transparentize(-st-accent-color, 0.62);
+}
+
+.pb-channel-current .pb-channel-label {
+    font-weight: bold;
+}
+
+/* Same size as the check mark it replaces. */
+.pb-playing-eq {
+    width: 1.091em;
+    height: 1.091em;
+    color: -st-accent-color;
 }

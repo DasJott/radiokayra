@@ -27,6 +27,7 @@ export const ChannelsReadWrite = class ChannelsReadWrite {
     this.extensionPath = extensionPath;
     this.configFolder = GLib.get_user_config_dir() + "/" + Constants.CONFIG_FOLDER_NAME;
     this.channelsFilePath = this.configFolder + "/" + Constants.SETTINGS_FILE_NAME;
+    this.createdFromDefaults = false; // set when the default stations were copied
   }
 
   async getChannels() {
@@ -78,6 +79,7 @@ export const ChannelsReadWrite = class ChannelsReadWrite {
       try {
         let defaultFile = Gio.file_new_for_path(this.extensionPath).get_child(Constants.SETTINGS_FILE_NAME,);
         defaultFile.copy(channelsFile, Gio.FileCopyFlags.NONE, null, null);
+        this.createdFromDefaults = true;
       } catch (e) { console.error(`${Constants.LOG_PREFIX_CHANNELS} ${Constants.LOG_FAILED_TO_CREATE_JSON}:[${e}]`); }
     }
   }

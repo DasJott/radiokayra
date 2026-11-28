@@ -1,13 +1,12 @@
 import Adw from "gi://Adw";
-import Gtk from "gi://Gtk";
 import GLib from 'gi://GLib';
 import Gio from "gi://Gio";
-import Gdk from 'gi://Gdk';
-import Soup from 'gi://Soup';
+import Soup from 'gi://Soup?version=3.0';
 import * as Utils from "./utils.js";
 import * as Constants from "./constants.js";
 import { SearchAddButton } from "./searchaddbutton.js";
 import { SearchDebouncer } from "./searchdebounce.js";
+import * as PrefsUi from "./prefsui.js";
 import { gettext as _, } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 
 export const SearchRadioPageHandler = class ChannelInfo {
@@ -32,51 +31,29 @@ export const SearchRadioPageHandler = class ChannelInfo {
         this._searchPage.icon_name = Constants.ICON_RADIO_SEARCH_PAGE;
         this._window.add(this._searchPage);
 
-        this._searchGroup = new Adw.PreferencesGroup();
-        this._searchGroup.title = _("Search");
-        this._searchEntry = new Gtk.Entry({
-            buffer: new Gtk.EntryBuffer(),
-            "hexpand": true,
-            placeholder_text: _("Channel name")
-        });
+        this._layout = PrefsUi.createSearchLayout(this._searchPage, _("Channel name"));
+        this._searchEntry = this._layout.entry;
+        this._card = this._layout.card;
+        this._card.setPlaceholder(_("Search the radio-browser.info directory and add stations to your list."));
 
-        this._searchButton = new Gtk.Button({
-            halign: Gtk.Align.CENTER,
-            hexpand: false,
-            label: _("Search")
-        });
-        let hbox = new Gtk.Box({
-            orientation: Gtk.Orientation.HORIZONTAL,
-            "spacing": 10,
-            "margin-start": 0,
-            "margin-end": 0,
-            "margin-top": 0,
-            "margin-bottom": 0,
-        });
-
-        this._search_button_click_handler = this._searchButton.connect('clicked', () => this.createSearchResult());
-        this._search_entry_click_handler = this._searchEntry.connect('activate', () => this.createSearchResult());
-
+        this._layout.button.connect('clicked', () => this.createSearchResult());
+        this._searchEntry.connect('activate', () => this.createSearchResult());
         // Search automatically once the user stopped typing.
         this._searchDebouncer = new SearchDebouncer(this._searchEntry, () => this.createSearchResult());
-
-        hbox.append(this._searchEntry);
-        hbox.append(this._searchButton);
-
-        this._searchGroup.add(hbox);
-        this._searchPage.add(this._searchGroup);
-
     }
     createSearchResult() {
         this._searchDebouncer?.cancel(); //Explicit search (Enter/button) replaces a pending automatic one
-        if (this.searchResults) this._searchPage.remove(this.searchResults);
+        this._card.clear();
         this._addButtons = [];
         this._searchToken = {}; //Identifies the current search; older responses are dropped
-        this.searchResults = new Adw.PreferencesGroup();
-        this.searchResults.title = _("Search Results");
-        this._searchPage.add(this.searchResults);
-
         this._searchRetries = 0;
+        if (this._searchEntry.get_text().trim().length === 0) {
+            this._card.setPlaceholder(_("Search the radio-browser.info directory and add stations to your list."));
+            this._layout.setBusy(false);
+            return;
+        }
+        this._card.setPlaceholder(_("Searching…"));
+        this._layout.setBusy(true);
         this.search();
     }
     search() {
@@ -84,12 +61,17 @@ export const SearchRadioPageHandler = class ChannelInfo {
         if (input !== null && input.trim().length > 0) {
             if (!this.server) {
                 // Server not resolved yet; retry once DNS resolution completes.
-                this.setServer(() => this.search());
+                this.setServer(() => this.search(), () => this.retrySearch());
                 return;
             }
             const token = this._searchToken;
+            // Most voted first (the default order is by name, which puts names starting with "-" or "_" on top),
+            // and without stations that failed radio-browser's last check.
             let params = {
-                limit: `${Constants.MAX_RADIO_SEARCH_RESULTS}`
+                limit: `${Constants.MAX_RADIO_SEARCH_RESULTS}`,
+                order: "votes",
+                reverse: "true",
+                hidebroken: "true",
             };
             let message = Soup.Message.new_from_encoded_form(
                 'POST',
@@ -110,11 +92,15 @@ export const SearchRadioPageHandler = class ChannelInfo {
                         let decoder = new TextDecoder('utf-8');
                         let response = decoder.decode(bytes.get_data());
                         let jsonResponse = JSON.parse(response);
+                        this._layout.setBusy(false);
                         if (jsonResponse.length > 0) {
                             for (let i = 0; i < jsonResponse.length; i++) {
                                 this.addSearchRow(jsonResponse[i]);
                             }
-                        } else { console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} ${Constants.LOG_ERROR_JSON_EMPTY}`); }
+                        } else {
+                            console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} ${Constants.LOG_ERROR_JSON_EMPTY}`);
+                            this._card.setPlaceholder(_("No stations found."));
+                        }
                     } catch (e) {
                         console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} [${e}]`);
                         if (token === this._searchToken) this.retrySearch();
@@ -129,12 +115,15 @@ export const SearchRadioPageHandler = class ChannelInfo {
         if (this._searchRetries > Constants.MAX_RADIO_SEARCH_RETRIES) {
             console.warn(`${Constants.LOG_PREFIX_RADIO_SEARCH} giving up after ${Constants.MAX_RADIO_SEARCH_RETRIES} retries`);
             this._searchRetries = 0;
+            this._layout.setBusy(false);
+            this._card.setPlaceholder(_("The search failed. Please check your internet connection."));
             return;
         }
         this.server = null;
-        this.setServer(() => this.search());
+        this.setServer(() => this.search(), () => this.retrySearch());
     }
-    setServer(onReady) {
+    // onError: called when the server could not be resolved (no network, DNS failure).
+    setServer(onReady, onError) {
         if (this.server) { if (onReady) onReady(); return; }
         const res = Gio.Resolver.get_default();
         res.lookup_by_name_async(Constants.RADIO_SEARCH_SERVER_URL, null,
@@ -149,33 +138,29 @@ export const SearchRadioPageHandler = class ChannelInfo {
                             if (onReady) onReady();
                         } catch (e) {
                             console.warn(`${Constants.LOG_PREFIX_RADIO_SEARCH} [${e}]`);
+                            if (onError) onError();
                         }
                     });
                 } catch (e) {
                     console.warn(`${Constants.LOG_PREFIX_RADIO_SEARCH} [${e}]`);
+                    if (onError) onError();
                 }
             });
     }
     addSearchRow(apiStation) {
         try {
-            const act = new Adw.ActionRow();
-            act.title = Utils.processSpecialCharacters(apiStation.name, true);
+            const details = [
+                apiStation.country,
+                apiStation.codec,
+                apiStation.bitrate ? `${apiStation.bitrate} kb/s` : null,
+            ].filter((part) => !Utils.isEmptyString(part)).join(" · ");
+            const tags = (apiStation.tags ?? "").split(",").map((tag) => tag.trim()).filter((tag) => tag.length > 0)
+                .slice(0, 6).join(", ");
 
-            let tagsShort = apiStation.tags;
-            if (tagsShort.length > 50)
-                tagsShort = tagsShort.substring(0, 50) + "...";
+            const tile = PrefsUi.createImageTile(44, 44);
+            const favicon = apiStation.favicon;
+            if (favicon && !favicon.endsWith('/')) tile.showUri(favicon);
 
-            let urlShort = apiStation.url;
-            if (urlShort.length > 50)
-                urlShort = urlShort.substring(0, 50) + "...";
-
-            let subtitle = _("Country: ") + apiStation.country + "\n"
-                + _("Tags: ")+ tagsShort + "\n"
-                + _("Link: ") + urlShort + "\n"
-                + _("Codec: ") + apiStation.codec + "\n"
-                + _("Bitrate: ") + apiStation.bitrate + "kb/s\n";
-
-            act.subtitle = Utils.processSpecialCharacters(subtitle, true);
             const addButton = new SearchAddButton(
                 () => this.isChannelAdded(apiStation),
                 () => {
@@ -183,51 +168,10 @@ export const SearchRadioPageHandler = class ChannelInfo {
                     this.addChannel(apiStation);
                 });
             this._addButtons.push(addButton);
-            act.add_suffix(addButton.widget);
-            this.loadThumbnail(act, apiStation);
-            this.searchResults.add(act);
+            const row = PrefsUi.createResultRow(apiStation.name, tags ? `${details}\n${tags}` : details,
+                apiStation.url, tile, addButton);
+            this._card.listBox.append(row);
         } catch (e) { console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} ${Constants.LOG_ERROR_ADD_SEARCH_ROW} [${e}]`); }
-
-
-    }
-    loadThumbnail(act, apiStation) {
-        try {
-            let thumbNail = Gtk.Image.new();
-            thumbNail.set_from_icon_name(Constants.ICON_CHANNEL_THUMB_PLACEHOLDER);
-            thumbNail.set_pixel_size(Constants.SEARCH_PIXEL_SIZE);
-            act.add_prefix(thumbNail);
-
-            let favicon = apiStation.favicon;
-            if (favicon && !favicon.endsWith('/')) {
-                // Fetch the remote favicon off the main loop so the UI stays responsive.
-                const file = Gio.File.new_for_uri(favicon);
-                file.load_bytes_async(null, (source, result) => {
-                    try {
-                        const [bytes] = source.load_bytes_finish(result);
-                        thumbNail.set_from_paintable(Gdk.Texture.new_from_bytes(bytes));
-                    } catch (error) {
-                        console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} ${Constants.LOG_ERROR_LOAD_THUMBNAIL}: [${favicon}] [${error}]`);
-                    }
-                });
-            }
-        } catch (error) {
-            console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} ${Constants.LOG_ERROR_LOAD_THUMBNAIL}: [${error}]`);
-        }
-
-    }
-
-    saveThumbnail(favicon, destinationFileName) {
-        try {
-            const file = Gio.File.new_for_uri(favicon);
-            const destinationFile = Gio.File.new_for_path(destinationFileName);
-
-            file.copy(destinationFile, 0, null, () => {//FIX 1 current_num_bytes, total_num_bytes
-
-            });
-        }
-        catch (error) {
-            console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} ${Constants.LOG_ERROR_SAVE_THUMBNAIL}: [${favicon}] [${error}]`);
-        }
     }
 
     refreshAddButtons() {
@@ -248,7 +192,7 @@ export const SearchRadioPageHandler = class ChannelInfo {
 
         if (!this._panelBlasterPrefs._stationsPageHandler.channelExists(encodedUri)) { //new channel, new uri
             if (channel.favicon && !channel.favicon.endsWith('/'))
-                Utils.saveThumbnail(channel.favicon, Utils.getConfigPath() + "/" + id);
+                Utils.saveThumbnail(channel.favicon, Utils.getThumbnailPath(id));
             this._panelBlasterPrefs._stationsPageHandler.addChannelInfo(id, encodedName, encodedUri, false);
         }
     }

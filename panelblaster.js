@@ -26,6 +26,7 @@ export const RadioPlayer = class RadioPlayer {
   }
   changeChannel(uri) {
     if (!this.initialized) this.initPipeLine();
+    this.uri = uri;
     if (this.source !== null) {
       this.source.set_state(Gst.State.NULL);
       this.pipeline.remove(this.source);
@@ -42,6 +43,8 @@ export const RadioPlayer = class RadioPlayer {
   }
   play() {
     if (!this.initialized) this.initPipeLine();
+    // The recording setting changed since the sink was built: build it again (see StreamRecorder.createSinkBin).
+    if (!this.playing && this.source !== null && this.recorder.needsRebuild()) this.changeChannel(this.uri);
     if (!this.playing) this.recorder.beginSession();
     this.pipeline.set_state(Gst.State.PLAYING);
     this.playing = true;
@@ -68,7 +71,24 @@ export const RadioPlayer = class RadioPlayer {
     }
   }
   isPlaying() { return this.playing; }
-  setRecordingEnabled(enabled) { this.recorder.setEnabled(enabled); }
+  // The recording branch exists only while recording is on, so a toggle may need a restart (play() rebuilds
+  // the sink). Not restarted: videos when switching on (they would start over), and switching off (the valve
+  // stays closed until the next start).
+  setRecordingEnabled(enabled) {
+    this.recorder.setEnabled(enabled);
+    if (!this.playing || !this.recorder.needsRebuild()) return;
+    const started = this.pipeline.get_state(0)[1] === Gst.State.PLAYING;
+    if (!started || (enabled && !this._isSeekable())) {
+      this.stop();
+      this.play();
+    }
+  }
+  _isSeekable() {
+    const query = Gst.Query.new_seeking(Gst.Format.TIME);
+    if (!this.source?.query(query)) return false;
+    const [, seekable] = query.parse_seeking();
+    return seekable;
+  }
 
   setOnError(onError) { this.onError = onError; }
   setOnStreamStarted(onStreamStarted) { this.onStreamStarted = onStreamStarted; }

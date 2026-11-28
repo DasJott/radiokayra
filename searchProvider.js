@@ -55,9 +55,6 @@ export class SearchProvider {
     async activateResult(result, terms) {
         console.debug(`activateResult(${result}, [${terms}])`);
 
-        // The popup list is rebuilt lazily; make sure it matches the stations file first.
-        if (this._menu._channelsDirty) await this._menu.addChannels();
-
         let channelBox = this._menu.findChannelBox(result);
         if (channelBox !== null) this._menu.onChannelChanged(channelBox);
     }
@@ -141,7 +138,7 @@ export class SearchProvider {
         return resultMetas;
     }
     getChannelThumbnail(scaleFactor, size, id) {
-        let thumbNailPath = Utils.getConfigPath() + "/" + id;
+        let thumbNailPath = Utils.getThumbnailPath(id);
         let thumbNailIcon = Gio.icon_new_for_string(thumbNailPath);
 
         let thumbNailFile = Gio.file_new_for_path(thumbNailPath);

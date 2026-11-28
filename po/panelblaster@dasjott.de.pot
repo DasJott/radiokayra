@@ -139,19 +139,19 @@ msgid "Duration: "
 msgstr ""
 
 #: prefssettingsspage.js:33
-msgid "Show hover tooltip"
+msgid "Show Hover Tooltip"
 msgstr ""
 
 #: prefssettingsspage.js:34
-msgid "Shows the song, artist, station info when you hover on the radio icon"
+msgid "Shows the song, artist and station when you hover over the panel icon."
 msgstr ""
 
 #: prefssettingsspage.js:42
-msgid "Right click - Settings"
+msgid "Right Click Opens Settings"
 msgstr ""
 
 #: prefssettingsspage.js:43
-msgid "Opens the settings(this) window when you right click on the radio icon."
+msgid "Opens this settings window when you right-click the panel icon."
 msgstr ""
 
 #: prefssettingsspage.js:51
@@ -174,11 +174,11 @@ msgid ""
 msgstr ""
 
 #: prefssettingsspage.js:69
-msgid "Gnome Search Support"
+msgid "GNOME Search Support"
 msgstr ""
 
 #: prefssettingsspage.js:70
-msgid "Search and play your stations using Gnome search."
+msgid "Search and play your stations using GNOME search."
 msgstr ""
 
 #: prefsstationspage.js:23
@@ -283,7 +283,7 @@ msgid "Recording is not available: a GStreamer plugin is missing"
 msgstr ""
 
 #: prefssettingsspage.js
-msgid "Record songs"
+msgid "Record Songs"
 msgstr ""
 
 #: prefssettingsspage.js
@@ -296,4 +296,148 @@ msgstr ""
 
 #: popstreaminfo.js
 msgid "No title"
+msgstr ""
+
+#: popcontrols.js
+msgid "Previous station"
+msgstr ""
+
+#: popcontrols.js
+msgid "Next station"
+msgstr ""
+
+#: popcontrols.js
+msgid "Play"
+msgstr ""
+
+#: popcontrols.js
+msgid "Stop"
+msgstr ""
+
+#: popvolumecontrol.js
+msgid "Mute"
+msgstr ""
+
+#: popvolumecontrol.js
+msgid "Volume"
+msgstr ""
+
+#: prefsstationspage.js
+msgid "Playing"
+msgstr ""
+
+#: prefsstationspage.js
+msgid "Drag to change the order (keyboard: Alt+Up / Alt+Down)"
+msgstr ""
+
+#: prefsstationspage.js
+msgid "Edit"
+msgstr ""
+
+#: prefsstationspage.js
+msgid "Delete"
+msgstr ""
+
+#: prefsstationspage.js
+msgid "Selected station"
+msgstr ""
+
+#: prefsstationspage.js
+msgid "No stations yet. Add one with + or find some on the Radio and Youtube pages."
+msgstr ""
+
+#: prefssearchradio.js
+msgid "Search the radio-browser.info directory and add stations to your list."
+msgstr ""
+
+#: prefsui.js
+msgid "Searching…"
+msgstr ""
+
+#: prefssearchradio.js
+msgid "No stations found."
+msgstr ""
+
+#: prefssearchradio.js
+msgid "The search failed. Please check your internet connection."
+msgstr ""
+
+#: prefssearchyoutube.js
+msgid "Search YouTube for videos and live streams and add them to your list."
+msgstr ""
+
+#: prefssearchyoutube.js
+msgid "No videos found."
+msgstr ""
+
+#: prefssearchyoutube.js
+msgid "Live"
+msgstr ""
+
+#: prefssearchyoutube.js
+msgid "Views: "
+msgstr ""
+
+#: prefsui.js
+msgid "Click to copy the link"
+msgstr ""
+
+#: prefsui.js
+msgid "Link copied"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Playback failed"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "yt-dlp failed"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "yt-dlp is probably outdated. Please update it."
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Live streams can't be downloaded"
+msgstr ""
+
+#: popdownloads.js
+msgid "Click to save it in your Music folder"
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "Max Recorded Songs"
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "How many finished songs are kept for download. Older ones are deleted."
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Add stations…"
+msgstr ""
+
+#: popstreaminfo.js
+msgid "No stations"
+msgstr ""
+
+#: popstreaminfo.js
+msgid "Add stations in the settings"
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "Notify on New Track"
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "Shows a notification with title, artist and station whenever the station announces a new song."
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "General"
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "Desktop Integration"
 msgstr ""

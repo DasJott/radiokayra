@@ -13,7 +13,8 @@ export const SearchAddButton = class SearchAddButton {
             valign: Gtk.Align.CENTER,
             icon_name: Constants.ICON_ADD_CHANNEL,
         });
-        this.widget.get_style_context().add_class('circular');
+        this.widget.add_css_class('circular');
+        this.widget.add_css_class('flat');
         this.widget.connect('clicked', () => {
             onAdd();
             this.refresh();
@@ -25,6 +26,6 @@ export const SearchAddButton = class SearchAddButton {
         try { added = this._isAdded(); } catch (e) { /* treat as not added */ }
         this.widget.icon_name = added ? Constants.ICON_CHANNEL_ADDED : Constants.ICON_ADD_CHANNEL;
         this.widget.sensitive = !added;
-        this.widget.tooltip_text = added ? _("Already in your stations") : null;
+        this.widget.tooltip_text = added ? _("Already in your stations") : _("Add");
     }
 }

@@ -6,6 +6,7 @@ import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import * as Slider from "resource:///org/gnome/shell/ui/slider.js";
 
 import * as Constants from "./constants.js";
+import { createIconButton } from "./popcontrols.js";
 import { gettext as _, } from "resource:///org/gnome/shell/extensions/extension.js";
 
 export const VolumeControlPopup = GObject.registerClass(
@@ -25,23 +26,21 @@ export const VolumeControlPopup = GObject.registerClass(
             this._settings = settings;
             this._volume = this._settings.get_double(Constants.SCHEMA_VOLUME_LEVEL);
             this._saved_volume = this._volume;
-            this._volumeLayout = new St.BoxLayout();
-            this._volumeLayout.style_class = "layout-box";
+            this._volumeLayout = new St.BoxLayout({ style_class: "layout-box pb-volume-row", x_expand: true });
             //Gnome 48 or below?
             if (shellVersion < 48) this._volumeLayout.vertical = false;
             else this._volumeLayout.orientation = Clutter.Orientation.HORIZONTAL;
 
             this._slider = new Slider.Slider(this._volume);
+            this._slider.x_expand = true;
+            this._slider.y_align = Clutter.ActorAlign.CENTER;
+            this._slider.accessible_name = _("Volume");
             this._slider_value_handler = this._slider.connect("notify::value", this.setVolume.bind(this));
-            this._mute_icon = new St.Icon({
-                icon_name: Constants.ICON_VOLUME_MEDIUM,
-                icon_size: 20,
-                reactive: true,
-                style: "margin-right:5px",
-            });
-            this._mute_press_handler = this._mute_icon.connect("button-press-event", () => { this.toggleMute(); });
+            this._mute_button = createIconButton(Constants.ICON_VOLUME_MEDIUM, 16, "flat", _("Mute"));
+            this._mute_icon = this._mute_button.child;
+            this._mute_press_handler = this._mute_button.connect("clicked", () => { this.toggleMute(); });
 
-            this._volumeLayout.add_child(this._mute_icon);
+            this._volumeLayout.add_child(this._mute_button);
             this._volumeLayout.add_child(this._slider);
 
             this.add_child(this._volumeLayout);
@@ -51,12 +50,13 @@ export const VolumeControlPopup = GObject.registerClass(
         clear() {
             // Disconnect first, destroying the actors afterwards.
             this._slider.disconnect(this._slider_value_handler);
-            this._mute_icon.disconnect(this._mute_press_handler);
+            this._mute_button.disconnect(this._mute_press_handler);
 
             this._volumeLayout?.destroy();
             this._volumeLayout = null;
 
-            this._mute_icon?.destroy();
+            // Destroyed with the layout.
+            this._mute_button = null;
             this._mute_icon = null;
 
         }

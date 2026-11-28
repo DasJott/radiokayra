@@ -22,7 +22,7 @@ export const AboutPageHandler = class AboutPageHandler {
 
         this._window.add(this._aboutPage);
         this._rows = [];
-        let title_text = 'PanelBlaster v3\n';
+        let title_text = `PanelBlaster v${Constants.VERSION}\n`;
         title_text += _('A foss hobby project by DasJott\n');
         title_text += _('continued from Ayhan Avcı (2024-2025).');
 

@@ -20,8 +20,10 @@ import * as Channels from "./channels.js";
 import * as Constants from "./constants.js";
 import * as PanelBlaster from "./panelblaster.js";
 import * as PanelBlasterSearchProvider from "./searchProvider.js";
+import * as Logos from "./logos.js";
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
 
 let panelBlasterPanel;
 
@@ -41,11 +43,18 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this.menu.disconnect(this._menu_open_handler);
             this._settings.disconnect(this._search_event_handler);
             this._settings.disconnect(this._record_handler);
+            this._settings.disconnect(this._max_songs_handler);
+            this._trackSource?.destroy();
+            this._trackSource = null;
+            St.Settings.get().disconnect(this._animations_handler);
 
+            if (this._channelsRebuildId) GLib.source_remove(this._channelsRebuildId);
+            Logos.destroy();
             for (const proc of this._downloadProcs) proc.force_exit();
             this._downloadProcs.clear();
 
             this.setTrayIconStopped();
+            this._setPlayingChannel("");
             this._controlsPopup.clear();
             this._volumeControlPopup.clear();
             this._streamInfoPopup.clear();
@@ -88,7 +97,6 @@ export const PanelBlasterMenuButton = GObject.registerClass(
 
             const pad = Math.max(0, Math.round((h - iconWidth) / 2));
             if (pad === this._pad) return;
-            console.log(`${Constants.LOG_PREFIX_EXTENSION} round button: panel h=${h} icon=${iconWidth} pad ${this._pad} -> ${pad}`);
             this._pad = pad;
             this.set_style(`-natural-hpadding: ${pad}px; -minimum-hpadding: ${pad}px;`);
         }
@@ -126,8 +134,12 @@ export const PanelBlasterMenuButton = GObject.registerClass(
         }
 
         _init(extension) {
-            super._init(0.0, "PanelBlasterMenuButton");
+            super._init(0.5, "PanelBlasterMenuButton"); // menu centered below the button
+            // GNOME 50+ opens the menu with a click gesture on any button: leave middle / right click to vfunc_event.
+            this._clickGesture?.set_required_button(Clutter.BUTTON_PRIMARY);
             this.add_style_class_name("panelblaster-button");
+            // Equalizer or plain check mark at the playing station follows the system's animation setting.
+            this._animations_handler = St.Settings.get().connect("notify::enable-animations", () => this._markActiveChannel());
             // Make the button as wide as the panel is high -> a true circle, whatever the panel height.
             // PanelMenu.ButtonBox overrides get_preferred_width(): width = child + 2 * -natural-hpadding
             // (min-width / padding are ignored), so the horizontal padding is what has to be tuned.
@@ -136,7 +148,12 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this.connect("notify::allocation", () => this._updateSquareSize());
             panelBlasterPanel = this;
             this._shellVersion = this.getShellversion();
-            this._lastClickedChannelId = "";
+            this._playingChannelId = "";
+            this._sourceChannelId = null; // the station whose stream the player holds
+            this._logoAttempts = new Map(); // station id -> time of the last try to fetch its logo
+            this._trackSource = null; // notification source for "new track" notifications
+            this._trackNotification = null;
+            this._lastNotifiedTrack = null;
             this._panelBlasterExtension = extension;
             this._settings = extension.getSettings();
             this._downloadProcs = new Set();
@@ -149,6 +166,10 @@ export const PanelBlasterMenuButton = GObject.registerClass(
 
             this._player = new PanelBlaster.RadioPlayer(volume);
             this._player.setRecordingEnabled(this._settings.get_boolean(Constants.SCHEMA_RECORD_SONGS));
+            this._player.recorder.setMaxSongs(this._settings.get_int(Constants.SCHEMA_MAX_RECORDED_SONGS));
+            this._max_songs_handler = this._settings.connect("changed::" + Constants.SCHEMA_MAX_RECORDED_SONGS, () => {
+                this._player.recorder.setMaxSongs(this._settings.get_int(Constants.SCHEMA_MAX_RECORDED_SONGS));
+            });
             this._player.recorder.onSongsChanged = () => {
                 if (this._downloadListPopup?.visible) this.refreshDownloadList();
             };
@@ -158,10 +179,16 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             });
 
             //REFRESH CHANNELS EVENT
+            // Rebuilt also while the menu is closed (a deleted playing station must stop); bursts, e.g. while
+            // sorting in the preferences, are merged.
+            this._channelsRebuildId = 0;
             this._settings_changed_handler = this._settings.connect("changed::" + Constants.SCHEMA_CHANNELS_CHANGE_EVENT, () => {
-                // Rebuild lazily: only flag it here, the list is regenerated when the menu opens.
-                this._channelsDirty = true;
-                if (this.menu.isOpen) this.addChannels();
+                if (this._channelsRebuildId) GLib.source_remove(this._channelsRebuildId);
+                this._channelsRebuildId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 200, () => {
+                    this._channelsRebuildId = 0;
+                    this.addChannels();
+                    return GLib.SOURCE_REMOVE;
+                });
             });
             //REFRESH CHANNELS EVENT
 
@@ -186,22 +213,18 @@ export const PanelBlasterMenuButton = GObject.registerClass(
 
             this.initRadioCallbacks();
 
-            //Stream Info Section
+            //Now playing card: cover, station, song and the controls
             this._streamInfoPopup = new PopStreamInfo.StreamInfoPopup(this._player, this._path, this._settings, this._shellVersion);
             this.menu.addMenuItem(this._streamInfoPopup);
-            //Stream Info Section END
-
-            //Controls Section
-            this._controlsPopup = new PopControls.ControlsPopup(this._shellVersion);
-            this.menu.addMenuItem(this._controlsPopup);
+            this._controlsPopup = new PopControls.ControlsBox();
+            this._streamInfoPopup.setControls(this._controlsPopup);
             this._downloadListPopup = new PopDownloads.DownloadListPopup(this._shellVersion);
             this.menu.addMenuItem(this._downloadListPopup);
-            //Controls Section END
+            //Now playing card END
 
             //Volume Section
             this._volumeControlPopup = new PopVolumeControl.VolumeControlPopup(this._player, this._settings, this._shellVersion);
             this.menu.addMenuItem(this._volumeControlPopup);
-            this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
             //Volume Section END
 
             this._tooltip.text = "";
@@ -219,7 +242,9 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this._channelSection = new PopupMenu.PopupMenuSection();
             this._scrollViewMenuSection = new PopupMenu.PopupMenuSection();
 
-            this._channelScrollView = new St.ScrollView({ overlay_scrollbars: true, });
+            // The station list sits in its own rounded box (.pb-channel-list) instead of below a separator line.
+            // No overlay scrollbar: it gets its own lane, so the hover highlight of the rows does not run under it.
+            this._channelScrollView = new St.ScrollView({ style_class: "pb-channel-list", overlay_scrollbars: false, });
 
             this._channelScrollView.add_child(this._channelSection.actor);
 
@@ -233,7 +258,7 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                     return;
                 }
                 this.updateDownloadButton();
-                if (this._channelsDirty) this.addChannels();
+                this._fetchMissingLogos(this.channelBoxList, false);
                 this._updateChannelListHeight();
             });
             //PANEL HEIGHT EVENT
@@ -277,7 +302,6 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this.setTrayIconStopped();
         }
         async addChannels() {
-            this._channelsDirty = false;
             const loadToken = (this._channelsLoadToken = (this._channelsLoadToken ?? 0) + 1);
             let channelsReadWrite = new Channels.ChannelsReadWrite(panelBlasterPanel._path);
             let channels = await channelsReadWrite.getChannels();
@@ -291,6 +315,7 @@ export const PanelBlasterMenuButton = GObject.registerClass(
 
             if (channels === null) return;
 
+            let lastPlayed = null;
             for (let i = 0; i < channels.length; ++i) {
                 let channelData = channels[i];
                 let channelInfo = new Channels.ChannelInfo(
@@ -305,18 +330,64 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                 this.channelBoxList.push(channelBox);
                 this._addToChannelSection(channelBox);
                 if (!Utils.isEmptyString(lastPlayedId) &&
-                    lastPlayedId === channelInfo.getId()) {
-                    panelBlasterPanel._activeChannel = channelBox;
-                    this._streamInfoPopup.setChannelName(channelInfo.getName());
-                    this._streamInfoPopup.showThumbnail(channelBox);
-                }
+                    lastPlayedId === channelInfo.getId())
+                    lastPlayed = channelBox;
             }
 
-            // No saved channel matched: fall back to the first available one.
-            if (this._activeChannel === null && this.channelBoxList.length > 0)
-                this._activeChannel = this.channelBoxList[0];
+            // Find the active station in the new list: last played, the previous one, the first one. A deleted
+            // active station is stopped (also while loading) and the first one is selected, not played.
+            const previousId = this._activeChannel?._channelInfo.getId() ?? null;
+            const removed = previousId !== null && this.findChannelBox(previousId) === null;
+            const active = removed
+                ? this.channelBoxList[0] ?? null
+                : lastPlayed ?? this.findChannelBox(previousId) ?? this.channelBoxList[0] ?? null;
+            this._activeChannel = active;
+            if (removed) {
+                this._player.stop();
+                this.setTrayIconStopped();
+                this.stateReady();
+                this._settings.set_string(Constants.SCHEMA_LAST_PLAYED, active?._channelInfo.getId() ?? "");
+            }
+            if (active === null) {
+                this._showNoStations();
+            } else if (removed || lastPlayed !== null || !this._player.isPlaying()) {
+                this._streamInfoPopup.showChannel(active);
+                if (!this._player.isPlaying()) this._streamInfoPopup.resetTags(); // replaces "no stations"
+            }
+            this._controlsPopup.setPlaybackAvailable(active !== null);
+            this._markActiveChannel();
+            // First start: fetch the logos of the default stations right away.
+            if (channelsReadWrite.createdFromDefaults) this._fetchMissingLogos(this.channelBoxList, false);
 
             this._updateChannelListHeight();
+        }
+        // Fetches missing logos one after the other: once per session, or with retry again after a minute.
+        async _fetchMissingLogos(channelBoxes, retry) {
+            for (const box of channelBoxes) {
+                if (!box) continue;
+                const id = box._channelInfo.getId();
+                const last = this._logoAttempts.get(id);
+                if (last !== undefined && (!retry || GLib.get_monotonic_time() - last < 60 * GLib.USEC_PER_SEC)) continue;
+                if (box.doesThumbnailExist()) continue;
+                this._logoAttempts.set(id, GLib.get_monotonic_time());
+                const saved = await Logos.fetchLogo(box._channelInfo, box.thumbnailPath());
+                if (this._destroyed) return;
+                if (saved) this._onLogoSaved(id);
+            }
+        }
+        // A logo was saved: show it in the list row and, for the current station, in the card.
+        _onLogoSaved(id) {
+            const box = this.findChannelBox(id); // the list may have been rebuilt meanwhile
+            if (!box) return;
+            box.refreshThumbnail();
+            if (this._activeChannel?._channelInfo.getId() === id) this._streamInfoPopup.showThumbnail(box, true);
+        }
+        // No stations at all: say so in the card, and offer a way to add some in the list.
+        _showNoStations() {
+            this._streamInfoPopup.showNoStations();
+            const item = new PopupMenu.PopupMenuItem(_("Add stations…"));
+            item.connect("activate", () => this.openPreferences());
+            this._channelSection.addMenuItem(item);
         }
         _updateChannelListHeight() {
             if (!this._channelScrollView || this.channelBoxList.length === 0) return;
@@ -327,6 +398,15 @@ export const PanelBlasterMenuButton = GObject.registerClass(
 
             const maxStations = this._settings.get_int(Constants.SCHEMA_PANEL_HEIGHT);
             this._channelScrollView.style = `max-height: ${Math.round(rowHeight * maxStations)}px;`;
+        }
+        // By id: _activeChannel may still be a row of the old list.
+        _markActiveChannel() {
+            const activeId = this._activeChannel?._channelInfo.getId() ?? null;
+            const animate = St.Settings.get().enable_animations;
+            for (const channelBox of this.channelBoxList) {
+                const id = channelBox._channelInfo.getId();
+                channelBox.setCurrent(id === activeId, animate && id === this._playingChannelId);
+            }
         }
         _addToChannelSection(channelBox) {
             this._channelSection.addMenuItem(channelBox);
@@ -347,6 +427,7 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                 return;
             }
             panelBlasterPanel.setTrayIconPlaying();
+            panelBlasterPanel._setPlayingChannel(panelBlasterPanel._activeChannel._channelInfo.getId());
             panelBlasterPanel._controlsPopup.statePlaying();
             panelBlasterPanel._streamInfoPopup.statePlaying(panelBlasterPanel._activeChannel);
             panelBlasterPanel._player.setVolume(panelBlasterPanel._volumeControlPopup.getVolume());
@@ -365,6 +446,46 @@ export const PanelBlasterMenuButton = GObject.registerClass(
         onPlayerTagChanged(artist, title) {
             panelBlasterPanel._streamInfoPopup.onNewTag(artist, title);
             panelBlasterPanel.updateToolTip();
+            panelBlasterPanel._notifyNewTrack(artist, title);
+        }
+        // One notification, updated per new song (stations repeat their tags); not while the menu is open.
+        _notifyNewTrack(artist, title) {
+            if (!this._settings.get_boolean(Constants.SCHEMA_NOTIFY_NEW_TRACK)) return;
+            if (Utils.isEmptyString(artist) && Utils.isEmptyString(title)) return;
+            const channel = this._activeChannel;
+            const track = `${channel?._channelInfo.getId()}\u0000${artist}\u0000${title}`;
+            if (track === this._lastNotifiedTrack) return;
+            this._lastNotifiedTrack = track;
+            if (this.menu.isOpen) return;
+
+            const appIcon = Gio.icon_new_for_string(this._path + Constants.ICON_RADIO_ON_PATH);
+            const gicon = channel?.doesThumbnailExist() ? Gio.FileIcon.new(Gio.File.new_for_path(channel.thumbnailPath())) : appIcon;
+            const songTitle = Utils.processSpecialCharacters(Utils.isEmptyString(title) ? artist : title, false);
+            const body = [Utils.isEmptyString(title) ? "" : artist, channel?._channelInfo.getName() ?? ""]
+                .filter((line) => !Utils.isEmptyString(line))
+                .map((line) => Utils.processSpecialCharacters(line, false))
+                .join(" · "); // the banner shows a single line
+
+            if (!this._trackSource) {
+                this._trackSource = new MessageTray.Source({ title: "PanelBlaster", icon: appIcon });
+                // The tray destroys a source once its last notification is gone.
+                this._trackSource.connect("destroy", () => {
+                    this._trackSource = null;
+                    this._trackNotification = null;
+                });
+                Main.messageTray.add(this._trackSource);
+            }
+            if (this._trackNotification) {
+                // Replace the content; acknowledged = false shows the banner again.
+                this._trackNotification.title = songTitle;
+                this._trackNotification.body = body;
+                this._trackNotification.gicon = gicon;
+                this._trackNotification.acknowledged = false;
+                return;
+            }
+            this._trackNotification = new MessageTray.Notification({ source: this._trackSource, title: songTitle, body, gicon });
+            this._trackNotification.connect("destroy", () => { this._trackNotification = null; });
+            this._trackSource.addNotification(this._trackNotification);
         }
         // The playing channel when it is a (non-live) video: that one is downloaded with yt-dlp.
         _playingVideo() {
@@ -389,7 +510,12 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             if (!this._controlsPopup) return;
             let available;
             let hint = null; // tooltip on the greyed out button, explaining how to enable it
-            if (this._playingVideo()) {
+            const channel = this._activeChannel;
+            if (channel && channel._is_live && channel._channelInfo.getUseYtdlp()) {
+                // An endless stream: there is no file to download, and it has no song titles to record songs by.
+                available = false;
+                hint = _("Live streams can't be downloaded");
+            } else if (this._playingVideo()) {
                 available = GLib.find_program_in_path("yt-dlp") !== null;
                 if (!available) hint = _("Install yt-dlp to download videos");
             } else {
@@ -450,16 +576,15 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             } catch (error) {
                 console.warn(`${Constants.LOG_PREFIX_EXTENSION} download failed:[${error}]`);
                 if (this._destroyed) return;
-                Main.notify(_("Download failed"), `${entry.label}: ${error.message ?? error}`);
+                Main.notify(_("Download failed"), `${entry.label}: ${this._ytdlpErrorText(error)}`);
             } finally {
                 this._downloading = false;
             }
         }
         onChannelChanged(channel) {
             panelBlasterPanel._activeChannel = channel;
-            panelBlasterPanel._lastClickedChannelId = panelBlasterPanel._activeChannel._channelInfo.getId();
-
-            if (panelBlasterPanel._player.isPlaying()) this._player.stop();
+            panelBlasterPanel._streamInfoPopup.showChannel(channel); // right away, not only once it plays
+            panelBlasterPanel._player.stop();
 
             panelBlasterPanel.stateReady();
             panelBlasterPanel.stateLoadingChannel();
@@ -476,7 +601,9 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                 panelBlasterPanel.setTrayIconStopped();
             } else { //Play if stopped
                 panelBlasterPanel.stateLoadingChannel();
-                if (panelBlasterPanel._player.isSourceReady()) //A resolved channel was already playing. Continue.
+                // After a failed switch (e.g. yt-dlp error) the player still holds the previous station.
+                const activeId = panelBlasterPanel._activeChannel._channelInfo.getId();
+                if (panelBlasterPanel._player.isSourceReady() && panelBlasterPanel._sourceChannelId === activeId)
                     panelBlasterPanel._player.play();
                 else if (panelBlasterPanel._activeChannel.isResolved()) //First time play is clicked. It plays last played channel. Source wasn't ready but url is resolved. Likely a non-youtube stream.
                     panelBlasterPanel.playResolvedUrl();
@@ -501,43 +628,68 @@ export const PanelBlasterMenuButton = GObject.registerClass(
         }
         onShortChannelJsonSuccess(channelBox, jsonData) {
             if (this._destroyed) return; //yt-dlp returned after the extension was disabled
-            if (!Utils.isEmptyString(panelBlasterPanel._lastClickedChannelId) && channelBox._channelInfo.getId() !== panelBlasterPanel._lastClickedChannelId)
-                return; //User clicked another channel before yt-dlp returned. Don't do anything!
+            if (!panelBlasterPanel._isActive(channelBox)) return; //User chose another channel before yt-dlp returned
             panelBlasterPanel._activeChannel.setResolvedUrl(jsonData.url);
             panelBlasterPanel._activeChannel.setIsLive(jsonData.is_live);
             if (!Utils.isEmptyString(jsonData.duration)) panelBlasterPanel._activeChannel.setDuration(jsonData.duration);
             panelBlasterPanel.playResolvedUrl();
 
-            let thumbNailPath = Utils.getConfigPath() + "/" + channelBox._channelInfo.getId();
-            if (jsonData.thumbnail) Utils.saveThumbnail(jsonData.thumbnail, thumbNailPath);
-            panelBlasterPanel._streamInfoPopup.showThumbnail(channelBox);
+            const id = channelBox._channelInfo.getId();
+            Logos.downloadImage(jsonData.thumbnail, channelBox.thumbnailPath()).then((saved) => {
+                if (saved && !panelBlasterPanel._destroyed) panelBlasterPanel._onLogoSaved(id);
+            });
             panelBlasterPanel.updateDownloadButton();
         }
-        onShortChannelJsonError(errormsg) {
-            console.warn(`${Constants.LOG_PREFIX_EXTENSION} ${Constants.LOG_PROCESSED_URL_ERROR}:[${errormsg}]`);
+        onShortChannelJsonError(channelBox, error) {
+            console.warn(`${Constants.LOG_PREFIX_EXTENSION} ${Constants.LOG_PROCESSED_URL_ERROR}:[${error}]`);
             if (this._destroyed) return;
-            // Don't leave the UI stuck in the loading state when yt-dlp fails.
+            if (!panelBlasterPanel._isActive(channelBox)) return; // another station may already play
+
             panelBlasterPanel.setTrayIconStopped();
             panelBlasterPanel.stateReady();
-            Main.notify('yt-dlp error', String(errormsg?.message ?? errormsg));
+            Main.notify(_("Playback failed"), `${channelBox._channelInfo.getName()}: ${this._ytdlpErrorText(error)}`);
+        }
+        // A yt-dlp request still belongs to the selected station (it may have changed or been deleted meanwhile).
+        _isActive(channelBox) {
+            return channelBox._channelInfo.getId() === this._activeChannel?._channelInfo.getId();
+        }
+        // yt-dlp's error line, with a hint when yt-dlp looks outdated.
+        _ytdlpErrorText(error) {
+            const { message, outdated } = YtdlpHandler.describeError(error?.message ?? error);
+            let text = message || _("yt-dlp failed");
+            if (outdated) text += "\n" + _("yt-dlp is probably outdated. Please update it.");
+            return text;
         }
         playResolvedUrl() {
             let url = panelBlasterPanel._activeChannel.getResolvedUrl();
             url = Utils.processSpecialCharacters(url, false);
             panelBlasterPanel._player.changeChannel(url);
+            panelBlasterPanel._sourceChannelId = panelBlasterPanel._activeChannel._channelInfo.getId();
             panelBlasterPanel._player.play();
         }
+        // Tells the preferences which station plays (they show an animation at it). Only written on change.
+        _setPlayingChannel(id) {
+            this._playingChannelId = id;
+            if (this._settings.get_string(Constants.SCHEMA_PLAYING_CHANNEL) !== id)
+                this._settings.set_string(Constants.SCHEMA_PLAYING_CHANNEL, id);
+            this._markActiveChannel();
+        }
         stateReady() {
+            panelBlasterPanel._setPlayingChannel("");
             panelBlasterPanel._controlsPopup.stateReady();
+            // Also stops the spinner, undims the cover and hides the live icon / duration.
+            panelBlasterPanel._streamInfoPopup.stateReady();
             panelBlasterPanel._streamInfoPopup.resetTags();
         }
         stateLoadingChannel() {
+            panelBlasterPanel._lastNotifiedTrack = null; // a new start announces the running song again
             panelBlasterPanel._streamInfoPopup.stateLoading();
             panelBlasterPanel._controlsPopup.stateLoading();
             panelBlasterPanel._settings.set_string(
                 Constants.SCHEMA_LAST_PLAYED,
                 panelBlasterPanel._activeChannel._channelInfo.getId(),
             );
+            panelBlasterPanel._fetchMissingLogos([panelBlasterPanel._activeChannel], true);
         }
         findChannelBox(id) {
             for (let i = 0; i < this.channelBoxList.length; ++i) {

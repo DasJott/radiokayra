@@ -4,7 +4,7 @@ import Gio from "gi://Gio";
 
 import * as Constants from "./constants.js";
 
-import { ExtensionPreferences, gettext as _, } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
+import { gettext as _, } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 
 export const SettingsPageHandler = class SettingsPageHandler {
     constructor(panelBlasterPrefs) {
@@ -13,7 +13,8 @@ export const SettingsPageHandler = class SettingsPageHandler {
         this._schema = this._panelBlasterPrefs.getSettings();
     }
     clear() {
-        this._settingGroup = null;
+        this._settingsGroup = null;
+        this._desktopGroup = null;
         this._settingsPage = null;
         this._rows = null;
     }
@@ -25,68 +26,43 @@ export const SettingsPageHandler = class SettingsPageHandler {
         this._window.add(this._settingsPage);
         this._rows = [];
 
-        //Settings
-        this._settingsGroup = new Adw.PreferencesGroup();
+        this._settingsGroup = new Adw.PreferencesGroup({ title: _("General") });
+        this._desktopGroup = new Adw.PreferencesGroup({ title: _("Desktop Integration") });
 
-        //HOVER
-        this._show_hover_tooltip = new Adw.SwitchRow({
-            title: _("Show hover tooltip"),
-            subtitle: _("Shows the song, artist, station info when you hover on the radio icon")
-        });
-        this._schema.bind(Constants.SCHEMA_SONG_TOOLTIP, this._show_hover_tooltip, 'active', Gio.SettingsBindFlags.DEFAULT);
-        this._settingsGroup.add(this._show_hover_tooltip);
-        //HOVER
+        const addSwitch = (group, key, title, subtitle) => {
+            const row = new Adw.SwitchRow({ title, subtitle });
+            this._schema.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+            group.add(row);
+        };
+        const addSpin = (group, key, title, subtitle, upper) => {
+            const row = new Adw.SpinRow({ title, subtitle, adjustment: new Gtk.Adjustment({ lower: 1, upper, step_increment: 1 }) });
+            this._schema.bind(key, row, 'value', Gio.SettingsBindFlags.DEFAULT);
+            group.add(row);
+            return row;
+        };
 
-        //RIGHT CLICK SETTINGS
-        this._right_click_settings = new Adw.SwitchRow({
-            title: _("Right click - Settings"),
-            subtitle: _("Opens the settings(this) window when you right click on the radio icon.")
-        });
-        this._schema.bind(Constants.SCHEMA_RIGHTCLICK_SETTINGS, this._right_click_settings, 'active', Gio.SettingsBindFlags.DEFAULT);
-        this._settingsGroup.add(this._right_click_settings);
-        //RIGHT CLICK SETTINGS
+        addSwitch(this._settingsGroup, Constants.SCHEMA_SONG_TOOLTIP, _("Show Hover Tooltip"),
+            _("Shows the song, artist and station when you hover over the panel icon."));
+        addSwitch(this._settingsGroup, Constants.SCHEMA_RIGHTCLICK_SETTINGS, _("Right Click Opens Settings"),
+            _("Opens this settings window when you right-click the panel icon."));
+        addSwitch(this._settingsGroup, Constants.SCHEMA_RIGHTCLICK_COPYSONG, _("Copy Song on Click"),
+            _("Copies the artist and song title to clipboard when you click the now playing area."));
+        addSwitch(this._settingsGroup, Constants.SCHEMA_RECORD_SONGS, _("Record Songs"),
+            _("Records the songs of the running station while you listen, so you can save the last ones with the download button. Uses some CPU and a little disk space."));
+        const maxSongs = addSpin(this._settingsGroup, Constants.SCHEMA_MAX_RECORDED_SONGS, _("Max Recorded Songs"),
+            _("How many finished songs are kept for download. Older ones are deleted."), 30);
+        // Only matters while recording is on.
+        this._schema.bind(Constants.SCHEMA_RECORD_SONGS, maxSongs, 'sensitive', Gio.SettingsBindFlags.GET);
+        addSpin(this._settingsGroup, Constants.SCHEMA_PANEL_HEIGHT, _("Max Panel Height"),
+            _("The maximum number of stations shown in the popup before a scrollbar appears."), 50);
 
-        //CLICK NOW PLAYING TO COPY SONG
-        this._right_click_songtitle = new Adw.SwitchRow({
-            title: _("Copy Song on Click"),
-            subtitle: _("Copies the artist and song title to clipboard when you click the now playing area.")
-        });
-        this._schema.bind(Constants.SCHEMA_RIGHTCLICK_COPYSONG, this._right_click_songtitle, 'active', Gio.SettingsBindFlags.DEFAULT);
-        this._settingsGroup.add(this._right_click_songtitle);
-        //CLICK NOW PLAYING TO COPY SONG
-
-        //RECORD SONGS
-        this._record_songs = new Adw.SwitchRow({
-            title: _("Record songs"),
-            subtitle: _("Records the songs of the running station while you listen, so you can save the last ones with the download button. Uses some CPU and a little disk space.")
-        });
-        this._schema.bind(Constants.SCHEMA_RECORD_SONGS, this._record_songs, 'active', Gio.SettingsBindFlags.DEFAULT);
-        this._settingsGroup.add(this._record_songs);
-        //RECORD SONGS
-
-        this._panel_height_spin = new Adw.SpinRow({
-            title: _("Max Panel Height"),
-            subtitle: _("The maximum number of stations shown in the popup before a scrollbar appears."),
-            adjustment: new Gtk.Adjustment({
-                lower: 1,
-                upper: 50,
-                step_increment: 1
-            })
-        });
-        //GNOME SEARCH
-        this._gnome_search = new Adw.SwitchRow({
-            title: _("Gnome Search Support"),
-            subtitle: _("Search and play your stations using Gnome search.")
-        });
-        this._schema.bind(Constants.SCHEMA_GNOME_SEARCH, this._gnome_search, 'active', Gio.SettingsBindFlags.DEFAULT);
-        this._settingsGroup.add(this._gnome_search);
-        //GNOME SEARCH
-
-        //this._panel_height_spin.value = 220;
-        this._schema.bind(Constants.SCHEMA_PANEL_HEIGHT, this._panel_height_spin, 'value', Gio.SettingsBindFlags.DEFAULT);
-        this._settingsGroup.add(this._panel_height_spin);
+        addSwitch(this._desktopGroup, Constants.SCHEMA_GNOME_SEARCH, _("GNOME Search Support"),
+            _("Search and play your stations using GNOME search."));
+        addSwitch(this._desktopGroup, Constants.SCHEMA_NOTIFY_NEW_TRACK, _("Notify on New Track"),
+            _("Shows a notification with title, artist and station whenever the station announces a new song."));
 
         this._settingsPage.add(this._settingsGroup);
+        this._settingsPage.add(this._desktopGroup);
 
 
       }

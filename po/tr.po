@@ -144,20 +144,20 @@ msgid "Duration: "
 msgstr "Süre: "
 
 #: prefssettingsspage.js:33
-msgid "Show hover tooltip"
+msgid "Show Hover Tooltip"
 msgstr "Fare gezdirdiğinde bilgi"
 
 #: prefssettingsspage.js:34
-msgid "Shows the song, artist, station info when you hover on the radio icon"
-msgstr "Fare radyo ikonunda gezdiğinde şarkı, sanatçı, istasyon bilgisi göster"
+msgid "Shows the song, artist and station when you hover over the panel icon."
+msgstr "Fare panel simgesinin üzerindeyken şarkıyı, sanatçıyı ve istasyonu gösterir."
 
 #: prefssettingsspage.js:42
-msgid "Right click - Settings"
-msgstr "Sağ tık - Ayarlar"
+msgid "Right Click Opens Settings"
+msgstr "Sağ tık ayarları açar"
 
 #: prefssettingsspage.js:43
-msgid "Opens the settings(this) window when you right click on the radio icon."
-msgstr "Radyo ikonuna sağ tıkladığında ayarları açar."
+msgid "Opens this settings window when you right-click the panel icon."
+msgstr "Panel simgesine sağ tıkladığında bu ayarlar penceresini açar."
 
 #: prefssettingsspage.js:51
 msgid "Copy Song on Click"
@@ -182,12 +182,12 @@ msgstr ""
 "istasyon sayısı."
 
 #: prefssettingsspage.js:69
-msgid "Gnome Search Support"
-msgstr "Gnome Arama Desteği"
+msgid "GNOME Search Support"
+msgstr "GNOME Arama Desteği"
 
 #: prefssettingsspage.js:70
-msgid "Search and play your stations using Gnome search."
-msgstr "Gnome aramasıyla istasyonlarını ara ve oynat."
+msgid "Search and play your stations using GNOME search."
+msgstr "GNOME aramasıyla istasyonlarını ara ve oynat."
 
 #: prefsstationspage.js:23
 msgid "Stations"
@@ -291,7 +291,7 @@ msgid "Recording is not available: a GStreamer plugin is missing"
 msgstr "Kayıt kullanılamıyor: Bir GStreamer eklentisi eksik"
 
 #: prefssettingsspage.js
-msgid "Record songs"
+msgid "Record Songs"
 msgstr "Şarkıları kaydet"
 
 #: prefssettingsspage.js
@@ -305,3 +305,147 @@ msgstr "Oynatma yok"
 #: popstreaminfo.js
 msgid "No title"
 msgstr "Başlık yok"
+
+#: popcontrols.js
+msgid "Previous station"
+msgstr "Önceki istasyon"
+
+#: popcontrols.js
+msgid "Next station"
+msgstr "Sonraki istasyon"
+
+#: popcontrols.js
+msgid "Play"
+msgstr "Oynat"
+
+#: popcontrols.js
+msgid "Stop"
+msgstr "Durdur"
+
+#: popvolumecontrol.js
+msgid "Mute"
+msgstr "Sesi kapat"
+
+#: popvolumecontrol.js
+msgid "Volume"
+msgstr "Ses düzeyi"
+
+#: prefsstationspage.js
+msgid "Playing"
+msgstr "Çalıyor"
+
+#: prefsstationspage.js
+msgid "Drag to change the order (keyboard: Alt+Up / Alt+Down)"
+msgstr "Sırayı değiştirmek için sürükleyin (klavye: Alt+Yukarı / Alt+Aşağı)"
+
+#: prefsstationspage.js
+msgid "Edit"
+msgstr "Düzenle"
+
+#: prefsstationspage.js
+msgid "Delete"
+msgstr "Sil"
+
+#: prefsstationspage.js
+msgid "Selected station"
+msgstr "Seçili istasyon"
+
+#: prefsstationspage.js
+msgid "No stations yet. Add one with + or find some on the Radio and Youtube pages."
+msgstr "Henüz istasyon yok. + ile ekleyin veya Radyo ve Youtube sayfalarında bulun."
+
+#: prefssearchradio.js
+msgid "Search the radio-browser.info directory and add stations to your list."
+msgstr "radio-browser.info dizininde arama yapın ve listenize istasyon ekleyin."
+
+#: prefsui.js
+msgid "Searching…"
+msgstr "Aranıyor…"
+
+#: prefssearchradio.js
+msgid "No stations found."
+msgstr "İstasyon bulunamadı."
+
+#: prefssearchradio.js
+msgid "The search failed. Please check your internet connection."
+msgstr "Arama başarısız oldu. Lütfen internet bağlantınızı kontrol edin."
+
+#: prefssearchyoutube.js
+msgid "Search YouTube for videos and live streams and add them to your list."
+msgstr "YouTube’da video ve canlı yayın arayın ve listenize ekleyin."
+
+#: prefssearchyoutube.js
+msgid "No videos found."
+msgstr "Video bulunamadı."
+
+#: prefssearchyoutube.js
+msgid "Live"
+msgstr "Canlı"
+
+#: prefssearchyoutube.js
+msgid "Views: "
+msgstr "Görüntülenme: "
+
+#: prefsui.js
+msgid "Click to copy the link"
+msgstr "Bağlantıyı kopyalamak için tıklayın"
+
+#: prefsui.js
+msgid "Link copied"
+msgstr "Bağlantı kopyalandı"
+
+#: panelblastermenu.js
+msgid "Playback failed"
+msgstr "Oynatma başarısız"
+
+#: panelblastermenu.js
+msgid "yt-dlp failed"
+msgstr "yt-dlp başarısız oldu"
+
+#: panelblastermenu.js
+msgid "yt-dlp is probably outdated. Please update it."
+msgstr "yt-dlp muhtemelen güncel değil. Lütfen güncelleyin."
+
+#: panelblastermenu.js
+msgid "Live streams can't be downloaded"
+msgstr "Canlı yayınlar indirilemez"
+
+#: popdownloads.js
+msgid "Click to save it in your Music folder"
+msgstr "Müzik klasörünüze kaydetmek için tıklayın"
+
+#: prefssettingsspage.js
+msgid "Max Recorded Songs"
+msgstr "En fazla kaydedilen şarkı"
+
+#: prefssettingsspage.js
+msgid "How many finished songs are kept for download. Older ones are deleted."
+msgstr "İndirmek için kaç tamamlanmış şarkının saklanacağı. Daha eskileri silinir."
+
+#: panelblastermenu.js
+msgid "Add stations…"
+msgstr "İstasyon ekle…"
+
+#: popstreaminfo.js
+msgid "No stations"
+msgstr "İstasyon yok"
+
+#: popstreaminfo.js
+msgid "Add stations in the settings"
+msgstr "Ayarlardan istasyon ekleyin"
+
+#: prefssettingsspage.js
+msgid "Notify on New Track"
+msgstr "Yeni parçada bildir"
+
+#: prefssettingsspage.js
+msgid "Shows a notification with title, artist and station whenever the station announces a new song."
+msgstr "İstasyon yeni bir şarkı duyurduğunda başlık, sanatçı ve istasyonu içeren bir bildirim gösterir."
+
+#: prefssettingsspage.js
+msgid "General"
+msgstr "Genel"
+
+#: prefssettingsspage.js
+msgid "Desktop Integration"
+msgstr "Masaüstü Entegrasyonu"

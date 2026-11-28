@@ -7,6 +7,7 @@ import * as StationsPageHandler from "./prefsstationspage.js";
 import * as SettingsPageHandler from "./prefssettingsspage.js";
 import * as AboutPageHandler from "./prefsaboutspage.js";
 import * as Constants from "./constants.js";
+import * as PrefsUi from "./prefsui.js";
 
 import { ExtensionPreferences, gettext as _, } from "resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js";
 
@@ -33,6 +34,7 @@ export default class PanelBlasterPreferences extends ExtensionPreferences {
   fillPreferencesWindow(window) {
     this._window = window;
     this._channelsChanged = false;
+    PrefsUi.installStyles();
 
     //Stations
     this._stationsPageHandler = new StationsPageHandler.StationsPageHandler(this);
@@ -69,6 +71,7 @@ export default class PanelBlasterPreferences extends ExtensionPreferences {
       this._searchYoutubePageHandler = null;
       this._stationsPageHandler = null;
       this._settingsPageHandler = null;
+      PrefsUi.uninstallStyles();
     });
   }
 }

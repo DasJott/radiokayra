@@ -11,15 +11,31 @@
       <summary>Last Played Channel</summary>
       <description></description>
     </key>
+    <key name="playingchannel" type="s">
+      <default>""</default>
+      <summary>Playing Channel</summary>
+      <description>Used internally: id of the station that is playing right now, empty if none. Read by the preferences.</description>
+    </key>
     <key name="volumelevel" type="d">
       <default>0.5</default>
       <summary>Volume Level</summary>
       <description></description>
     </key>
+    <key name="maxrecordedsongs" type="i">
+      <range min="1" max="30"/>
+      <default>5</default>
+      <summary>Max recorded songs</summary>
+      <description>How many finished song recordings are kept; older ones are deleted.</description>
+    </key>
     <key name="maxpanelstations" type="i">
       <default>8</default>
       <summary>Max Panel Height</summary>
       <description>Maximum number of stations shown in the popup before a scrollbar appears.</description>
+    </key>
+    <key name="notifynewtrack" type="b">
+      <default>false</default>
+      <summary>Notify on new track</summary>
+      <description>Shows a notification whenever the station announces a new song.</description>
     </key>
     <key name="showsongtooltip" type="b">
         <default>true</default>
