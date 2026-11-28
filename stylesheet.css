@@ -66,3 +66,53 @@ main-menu-section StButton.ci-pin-btn {
     text-align: center;
     color: white;
 }
+
+/* Controls row: [settings] [previous play next] [download]. Every size and distance lives here. */
+
+/* Shared by all clickable icons: padding is the space between icon and the hover highlight. */
+.panelblaster-ctl-btn {
+    padding: 3px;
+    border-radius: 4px; /* 0 = square, 999px = round, in between = rounded corners */
+}
+
+.panelblaster-ctl-btn:hover {
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.panelblaster-ctl-btn:active {
+    background-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Icon sizes. */
+.panelblaster-ctl-play {
+    icon-size: 54px;
+}
+
+.panelblaster-ctl-prevnext {
+    icon-size: 34px;
+}
+
+.panelblaster-ctl-side {
+    icon-size: 14px;
+}
+
+/* Space between previous / play / next. */
+.panelblaster-ctl-center {
+    spacing: 0px;
+}
+
+/* Distance of settings / download from the left / right edge of the menu. */
+.panelblaster-ctl-left {
+    padding: 6px;
+    margin-left: 12px;
+}
+
+.panelblaster-ctl-right {
+    padding: 6px;
+    margin-right: 12px;
+}
+
+/* Song title line (also shows "No playback" / "No title"). Padding: top right bottom left. */
+.panelblaster-song-label {
+    padding: 2px 0px 0px 0px;
+}

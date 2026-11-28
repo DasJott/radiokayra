@@ -6,9 +6,9 @@ export const SEARCH_PIXEL_SIZE = 150;
 export const MAX_TOOLTIP_WIDTH = 60;
 export const MAX_SONG_TITLE = 80;
 
-export const PLAY_ICON_SIZE = 60;
-export const PLAY_PREV_ICON_SIZE = 40;
-export const PLAY_NEXT_ICON_SIZE = 40;
+export const MAX_SONG_HISTORY = 5;
+export const RECORD_MIN_SECONDS = 20; // shorter snippets (jingles, ads) are not songs
+export const RECORD_MAX_SECONDS = 900; // longer than this: no title change came, so it is not a song
 
 export const MAX_YOUTUBE_SEARCH_RESULTS = 30;
 export const SEARCH_DELAY_MS = 1200; //Search starts this long after the user stopped typing
@@ -28,6 +28,7 @@ export const SCHEMA_SONG_TOOLTIP = "showsongtooltip";
 export const SCHEMA_RIGHTCLICK_SETTINGS = "rightclicksettings";
 export const SCHEMA_RIGHTCLICK_COPYSONG = "rightclickcopysong";
 export const SCHEMA_GNOME_SEARCH = "gnomesearch";
+export const SCHEMA_RECORD_SONGS = "recordsongs";
 
 export const CSS_SETTINGS_POPUP = "settings-menu-item";
 export const CSS_CHANNEL_LIST_THUMBNAIL = "channel-list-item";
@@ -55,6 +56,7 @@ export const ICON_RADIO_SEARCH_PAGE = "system-search-symbolic";
 export const ICON_YOUTUBE_SEARCH_PAGE = "system-search-symbolic";
 export const ICON_BUTTON_SEARCH_ADD = "list-add-symbolic";
 export const ICON_SETTINGS = "emblem-system-symbolic";
+export const ICON_DOWNLOAD = "document-save-symbolic";
 export const ICON_STATIONS_PAGE = "open-menu-symbolic";
 export const ICON_DELETE_CHANNEL = "user-trash-symbolic";
 export const ICON_EDIT_CHANNEL = "document-edit-symbolic";

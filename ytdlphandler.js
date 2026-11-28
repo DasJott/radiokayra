@@ -90,3 +90,31 @@ function readOutput(searchString, stdoutStream, clientObject, count, proc) {
     } catch (error) { console.warn(`${Constants.LOG_PREFIX_YOUTUBE_HANDLER} ${Constants.LOG_ERROR_READ_OUTPUT}:[${error}]`); }
   });
 }
+
+// Downloads the audio of one video (yt-dlp). Resolves to the final file path, or null when yt-dlp printed
+// none. Throws on yt-dlp errors. `procs` is a Set the caller can use to cancel running downloads.
+export async function downloadAudio(url, targetDir, procs) {
+  const hasFfmpeg = GLib.find_program_in_path("ffmpeg") !== null;
+  // Without ffmpeg yt-dlp cannot convert, so keep the original audio stream (m4a if possible).
+  const format = hasFfmpeg
+    ? ["-x", "--audio-format", "mp3", "--audio-quality", "0", "--embed-metadata"]
+    : ["-f", "bestaudio[ext=m4a]/bestaudio"];
+  const args = [
+    "yt-dlp", "--no-playlist", "--no-overwrites", "--no-simulate",
+    "--print", "after_move:filepath",
+    "-o", `${targetDir}/%(title)s.%(ext)s`,
+    ...format,
+    "--", url,
+  ];
+
+  const proc = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
+  procs?.add(proc);
+  try {
+    const [stdout, stderr] = await proc.communicate_utf8_async(null, null);
+    if (!proc.get_successful()) throw new Error(stderr.trim().split("\n").pop() || "yt-dlp failed");
+    const path = stdout.trim().split("\n").pop();
+    return path ? path : null;
+  } finally {
+    procs?.delete(proc);
+  }
+}

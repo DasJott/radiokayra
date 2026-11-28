@@ -228,3 +228,72 @@ msgstr ""
 #: searchaddbutton.js:28
 msgid "Already in your stations"
 msgstr ""
+
+#: popstreaminfo.js
+msgid "Click to copy artist and title"
+msgstr ""
+
+#: popstreaminfo.js
+msgid "Copied"
+msgstr ""
+
+#: popdownloads.js
+msgid "Download all"
+msgstr ""
+
+
+#: panelblastermenu.js
+msgid "Download"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "A download is already running"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Download started"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Download finished"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Download failed"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "No matching video found"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "No finished song recorded yet"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Activate \"Record songs\" in the settings to use this function"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Install yt-dlp to download videos"
+msgstr ""
+
+#: panelblastermenu.js
+msgid "Recording is not available: a GStreamer plugin is missing"
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "Record songs"
+msgstr ""
+
+#: prefssettingsspage.js
+msgid "Records the songs of the running station while you listen, so you can save the last ones with the download button. Uses some CPU and a little disk space."
+msgstr ""
+
+#: popstreaminfo.js
+msgid "No playback"
+msgstr ""
+
+#: popstreaminfo.js
+msgid "No title"
+msgstr ""

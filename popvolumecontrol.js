@@ -17,8 +17,10 @@ export const VolumeControlPopup = GObject.registerClass(
             super({
                 hover: false,
                 activate: false,
-                can_focus: true,
+                can_focus: false,
             });
+            // No hover highlight: not a regular menu entry.
+            this.track_hover = false;
             this._player = player;
             this._settings = settings;
             this._volume = this._settings.get_double(Constants.SCHEMA_VOLUME_LEVEL);

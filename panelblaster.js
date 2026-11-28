@@ -1,6 +1,7 @@
 import Gst from "gi://Gst";
 import Gstpbutils from "gi://GstPbutils";
 import * as Constants from "./constants.js";
+import { StreamRecorder } from "./recorder.js";
 
 export const RadioPlayer = class RadioPlayer {
   constructor(volume) {
@@ -11,6 +12,7 @@ export const RadioPlayer = class RadioPlayer {
     this.volume = volume;
     this.source = null;
     this.initialized = false;
+    this.recorder = new StreamRecorder();
   }
   isSourceReady() { return this.source !== null; }
   initPipeLine() {
@@ -30,23 +32,28 @@ export const RadioPlayer = class RadioPlayer {
     }
     this.source = Gst.ElementFactory.make("playbin3", "source");
     this.source.set_property("uri", uri);
-    this.source.set_property("volume", this.volume);
+    // The audio sink is a bin that also records songs. It holds the volume element, so recordings are not
+    // affected by the volume the user listens at (hence no soft-volume flag below).
+    this.source.set_property("audio-sink", this.recorder.createSinkBin());
+    this.recorder.setVolume(this.volume);
     this.pipeline.add(this.source);
 
-    this.source.set_property("flags", 0x00000080 | 0x00000010 | 0x00000002); //https://gstreamer.freedesktop.org/documentation/playback/playsink.html?gi-language=javascript#GstPlayFlags
+    this.source.set_property("flags", 0x00000080 | 0x00000002); //https://gstreamer.freedesktop.org/documentation/playback/playsink.html?gi-language=javascript#GstPlayFlags
   }
   play() {
     if (!this.initialized) this.initPipeLine();
+    if (!this.playing) this.recorder.beginSession();
     this.pipeline.set_state(Gst.State.PLAYING);
     this.playing = true;
   }
   stop() {
     if (this.initialized) this.pipeline.set_state(Gst.State.NULL);
     this.playing = false;
+    this.recorder.endSession();
   }
   setVolume(newValue) {
     this.volume = Math.pow(newValue, Constants.VOLUME_POWER);
-    if (this.source) this.source.set_property("volume", newValue);
+    this.recorder.setVolume(newValue);
   }
   readTags() {
     this.sourceBus = this.pipeline.get_bus();
@@ -61,6 +68,7 @@ export const RadioPlayer = class RadioPlayer {
     }
   }
   isPlaying() { return this.playing; }
+  setRecordingEnabled(enabled) { this.recorder.setEnabled(enabled); }
 
   setOnError(onError) { this.onError = onError; }
   setOnStreamStarted(onStreamStarted) { this.onStreamStarted = onStreamStarted; }
@@ -68,6 +76,7 @@ export const RadioPlayer = class RadioPlayer {
   setOnTagChanged(onTagChanged) { this.onTagChanged = onTagChanged; }
 
   onGstMessage(message) {
+    this.recorder.handleBusMessage(message);
 
     switch (message.type) {
       case Gst.MessageType.STATE_CHANGED:
@@ -92,7 +101,9 @@ export const RadioPlayer = class RadioPlayer {
           const [hasTitle, titleValue] = tagList.get_string("title");
           if (hasArtist && artistValue) artist = artistValue;
           if (hasTitle && titleValue) title = titleValue;
-          if (this.onTagChanged !== null) this.onTagChanged(artist, title);
+          // Tags without artist / title (bitrate, codec, ...) say nothing about the song: don't treat them as
+          // "song info is gone".
+          if ((hasArtist || hasTitle) && this.onTagChanged !== null) this.onTagChanged(artist, title);
           break;
         }
       case Gst.MessageType.STREAM_START:

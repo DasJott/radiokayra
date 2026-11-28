@@ -236,3 +236,72 @@ msgstr "Güncelle"
 #: searchaddbutton.js:28
 msgid "Already in your stations"
 msgstr "Zaten istasyonlarında"
+
+#: popstreaminfo.js
+msgid "Click to copy artist and title"
+msgstr "Sanatçıyı ve şarkı adını kopyalamak için tıkla"
+
+#: popstreaminfo.js
+msgid "Copied"
+msgstr "Kopyalandı"
+
+#: popdownloads.js
+msgid "Download all"
+msgstr "Tümünü indir"
+
+
+#: panelblastermenu.js
+msgid "Download"
+msgstr "İndir"
+
+#: panelblastermenu.js
+msgid "A download is already running"
+msgstr "Zaten bir indirme çalışıyor"
+
+#: panelblastermenu.js
+msgid "Download started"
+msgstr "İndirme başladı"
+
+#: panelblastermenu.js
+msgid "Download finished"
+msgstr "İndirme tamamlandı"
+
+#: panelblastermenu.js
+msgid "Download failed"
+msgstr "İndirme başarısız"
+
+#: panelblastermenu.js
+msgid "No matching video found"
+msgstr "Eşleşen video bulunamadı"
+
+#: panelblastermenu.js
+msgid "No finished song recorded yet"
+msgstr "Henüz tamamlanmış kayıtlı şarkı yok"
+
+#: panelblastermenu.js
+msgid "Activate \"Record songs\" in the settings to use this function"
+msgstr "Bu işlevi kullanmak için ayarlarda \"Şarkıları kaydet\" seçeneğini etkinleştirin"
+
+#: panelblastermenu.js
+msgid "Install yt-dlp to download videos"
+msgstr "Videoları indirmek için yt-dlp'yi yükleyin"
+
+#: panelblastermenu.js
+msgid "Recording is not available: a GStreamer plugin is missing"
+msgstr "Kayıt kullanılamıyor: Bir GStreamer eklentisi eksik"
+
+#: prefssettingsspage.js
+msgid "Record songs"
+msgstr "Şarkıları kaydet"
+
+#: prefssettingsspage.js
+msgid "Records the songs of the running station while you listen, so you can save the last ones with the download button. Uses some CPU and a little disk space."
+msgstr "Dinlerken çalan istasyonun şarkılarını kaydeder; son şarkıları indirme düğmesiyle kaydedebilirsin. Biraz işlemci ve az disk alanı kullanır."
+
+#: popstreaminfo.js
+msgid "No playback"
+msgstr "Oynatma yok"
+
+#: popstreaminfo.js
+msgid "No title"
+msgstr "Başlık yok"

@@ -238,3 +238,72 @@ msgstr "Aktualisieren"
 #: searchaddbutton.js:28
 msgid "Already in your stations"
 msgstr "Bereits in der Senderliste"
+
+#: popstreaminfo.js
+msgid "Click to copy artist and title"
+msgstr "Zum Kopieren von Künstler und Titel klicken"
+
+#: popstreaminfo.js
+msgid "Copied"
+msgstr "Kopiert"
+
+#: popdownloads.js
+msgid "Download all"
+msgstr "Alle herunterladen"
+
+
+#: panelblastermenu.js
+msgid "Download"
+msgstr "Herunterladen"
+
+#: panelblastermenu.js
+msgid "A download is already running"
+msgstr "Es läuft bereits ein Download"
+
+#: panelblastermenu.js
+msgid "Download started"
+msgstr "Download gestartet"
+
+#: panelblastermenu.js
+msgid "Download finished"
+msgstr "Download abgeschlossen"
+
+#: panelblastermenu.js
+msgid "Download failed"
+msgstr "Download fehlgeschlagen"
+
+#: panelblastermenu.js
+msgid "No matching video found"
+msgstr "Kein passendes Video gefunden"
+
+#: panelblastermenu.js
+msgid "No finished song recorded yet"
+msgstr "Noch kein vollständiger Song aufgenommen"
+
+#: panelblastermenu.js
+msgid "Activate \"Record songs\" in the settings to use this function"
+msgstr "Aktiviere \"Songs aufnehmen\" in den Einstellungen, um diese Funktion zu nutzen"
+
+#: panelblastermenu.js
+msgid "Install yt-dlp to download videos"
+msgstr "Installiere yt-dlp, um Videos herunterzuladen"
+
+#: panelblastermenu.js
+msgid "Recording is not available: a GStreamer plugin is missing"
+msgstr "Aufnahme nicht verfügbar: Ein GStreamer-Plugin fehlt"
+
+#: prefssettingsspage.js
+msgid "Record songs"
+msgstr "Songs aufnehmen"
+
+#: prefssettingsspage.js
+msgid "Records the songs of the running station while you listen, so you can save the last ones with the download button. Uses some CPU and a little disk space."
+msgstr "Nimmt die Songs des laufenden Senders beim Hören auf, damit Du die letzten mit dem Download-Button speichern kannst. Braucht etwas CPU und wenig Speicherplatz."
+
+#: popstreaminfo.js
+msgid "No playback"
+msgstr "Keine Wiedergabe"
+
+#: popstreaminfo.js
+msgid "No title"
+msgstr "Kein Titel"

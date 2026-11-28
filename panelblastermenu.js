@@ -1,4 +1,5 @@
 import Gio from "gi://Gio";
+import GLib from "gi://GLib";
 import GObject from "gi://GObject";
 import St from "gi://St";
 import Clutter from "gi://Clutter";
@@ -13,6 +14,8 @@ import * as ChannelBox from "./channelbox.js";
 import * as PopControls from "./popcontrols.js";
 import * as PopStreamInfo from "./popstreaminfo.js";
 import * as PopVolumeControl from "./popvolumecontrol.js";
+import * as PopDownloads from "./popdownloads.js";
+import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
 import * as Channels from "./channels.js";
 import * as Constants from "./constants.js";
 import * as PanelBlaster from "./panelblaster.js";
@@ -31,23 +34,27 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this._destroyed = true;
             this._player.stop();
             this._player.disconnectSourceBus();
+            this._player.recorder.destroy();
 
             this._settings.disconnect(this._settings_changed_handler);
-            this._settingsMenuItem.disconnect(this._settings_menu_activate_handler);
             this._settings.disconnect(this._height_changed_handler);
             this.menu.disconnect(this._menu_open_handler);
             this._settings.disconnect(this._search_event_handler);
+            this._settings.disconnect(this._record_handler);
+
+            for (const proc of this._downloadProcs) proc.force_exit();
+            this._downloadProcs.clear();
 
             this.setTrayIconStopped();
             this._controlsPopup.clear();
             this._volumeControlPopup.clear();
             this._streamInfoPopup.clear();
-            this._settingsMenuItem?.destroy();
+            this._downloadListPopup.clear();
 
             this._controlsPopup = null;
             this._volumeControlPopup = null;
             this._streamInfoPopup = null;
-            this._settingsMenuItem = null;
+            this._downloadListPopup = null;
 
             this._trayIcon?.destroy();
             this._trayIcon = null;
@@ -132,6 +139,8 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this._lastClickedChannelId = "";
             this._panelBlasterExtension = extension;
             this._settings = extension.getSettings();
+            this._downloadProcs = new Set();
+            this._downloading = false;
             this._path = extension.path;
             this._activeChannel = null;
             this.channelBoxList = [];
@@ -139,6 +148,14 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             let volume = this._settings.get_double(Constants.SCHEMA_VOLUME_LEVEL);
 
             this._player = new PanelBlaster.RadioPlayer(volume);
+            this._player.setRecordingEnabled(this._settings.get_boolean(Constants.SCHEMA_RECORD_SONGS));
+            this._player.recorder.onSongsChanged = () => {
+                if (this._downloadListPopup?.visible) this.refreshDownloadList();
+            };
+            this._record_handler = this._settings.connect("changed::" + Constants.SCHEMA_RECORD_SONGS, () => {
+                this._player.setRecordingEnabled(this._settings.get_boolean(Constants.SCHEMA_RECORD_SONGS));
+                this.updateDownloadButton();
+            });
 
             //REFRESH CHANNELS EVENT
             this._settings_changed_handler = this._settings.connect("changed::" + Constants.SCHEMA_CHANNELS_CHANGE_EVENT, () => {
@@ -177,6 +194,8 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             //Controls Section
             this._controlsPopup = new PopControls.ControlsPopup(this._shellVersion);
             this.menu.addMenuItem(this._controlsPopup);
+            this._downloadListPopup = new PopDownloads.DownloadListPopup(this._shellVersion);
+            this.menu.addMenuItem(this._downloadListPopup);
             //Controls Section END
 
             //Volume Section
@@ -195,18 +214,6 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                 this.hideTooltip();
             });
 
-            //Channels Header Section
-            this._settingsMenuItem = new PopupMenu.PopupImageMenuItem(
-                _("Settings"),
-                Constants.ICON_SETTINGS,
-                {
-                    style_class: Constants.CSS_SETTINGS_POPUP,
-                },
-            );
-            this._settings_menu_activate_handler = this._settingsMenuItem.connect("activate", () => { panelBlasterPanel.openPreferences(); });
-            this.menu.addMenuItem(this._settingsMenuItem);
-            this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-            //Channels Edit Section END
 
             //Channels Section
             this._channelSection = new PopupMenu.PopupMenuSection();
@@ -221,7 +228,11 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                 this._updateChannelListHeight();
             });
             this._menu_open_handler = this.menu.connect("open-state-changed", (_menu, open) => {
-                if (!open) return;
+                if (!open) {
+                    this._downloadListPopup?.hide();
+                    return;
+                }
+                this.updateDownloadButton();
                 if (this._channelsDirty) this.addChannels();
                 this._updateChannelListHeight();
             });
@@ -236,6 +247,9 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this._controlsPopup.setOnPlayClicked(this.onPlayClicked);
             this._controlsPopup.setOnPlayPrevClicked(this.onPlayPrevClicked);
             this._controlsPopup.setOnPlayNextClicked(this.onPlayNextClicked);
+            this._controlsPopup.setOnSettingsClicked(() => { this.menu.close(); this.openPreferences(); });
+            this._controlsPopup.setOnDownloadClicked(() => this.toggleDownloadList());
+            this.updateDownloadButton();
 
             this._provider = null;
             if (panelBlasterPanel._settings.get_boolean(Constants.SCHEMA_GNOME_SEARCH))
@@ -336,6 +350,7 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             panelBlasterPanel._controlsPopup.statePlaying();
             panelBlasterPanel._streamInfoPopup.statePlaying(panelBlasterPanel._activeChannel);
             panelBlasterPanel._player.setVolume(panelBlasterPanel._volumeControlPopup.getVolume());
+            panelBlasterPanel.updateDownloadButton();
         }
         onPlayerStreamEnded() {
             panelBlasterPanel.setTrayIconStopped();
@@ -350,6 +365,95 @@ export const PanelBlasterMenuButton = GObject.registerClass(
         onPlayerTagChanged(artist, title) {
             panelBlasterPanel._streamInfoPopup.onNewTag(artist, title);
             panelBlasterPanel.updateToolTip();
+        }
+        // The playing channel when it is a (non-live) video: that one is downloaded with yt-dlp.
+        _playingVideo() {
+            const channel = this._activeChannel;
+            if (channel && channel._duration !== 0 && !channel._is_live && channel._channelInfo.getUseYtdlp())
+                return channel;
+            return null;
+        }
+        // What can be downloaded right now: the playing video itself, or the songs recorded from the station.
+        getDownloadEntries() {
+            const video = this._playingVideo();
+            if (video) return [{ label: video._channelInfo.getName(), url: video._channelInfo.getUri() }];
+            return this._player.recorder.songs.map((song) => {
+                const minutes = Math.floor(song.duration / 60);
+                const seconds = String(Math.floor(song.duration % 60)).padStart(2, "0");
+                const name = song.artist === "" ? song.title : `${song.artist} - ${song.title}`;
+                return { label: `${name} (${minutes}:${seconds})`, song };
+            });
+        }
+        // The button is greyed out when it could not do anything: videos need yt-dlp, stations need recording.
+        updateDownloadButton() {
+            if (!this._controlsPopup) return;
+            let available;
+            let hint = null; // tooltip on the greyed out button, explaining how to enable it
+            if (this._playingVideo()) {
+                available = GLib.find_program_in_path("yt-dlp") !== null;
+                if (!available) hint = _("Install yt-dlp to download videos");
+            } else {
+                const recordingOn = this._settings.get_boolean(Constants.SCHEMA_RECORD_SONGS);
+                available = recordingOn && this._player.recorder.available;
+                if (!recordingOn) hint = _("Activate \"Record songs\" in the settings to use this function");
+                else if (!available) hint = _("Recording is not available: a GStreamer plugin is missing");
+            }
+            this._controlsPopup.setDownloadAvailable(available, hint);
+            if (!available) this._downloadListPopup?.hide();
+        }
+        toggleDownloadList() {
+            if (this._downloadListPopup.visible) {
+                this._downloadListPopup.hide();
+                return;
+            }
+            this.refreshDownloadList();
+            this._downloadListPopup.show();
+        }
+        refreshDownloadList() {
+            this._downloadListPopup.setEntries(
+                this.getDownloadEntries(),
+                (entries) => this.downloadEntries(entries),
+                _("No finished song recorded yet"),
+            );
+        }
+        async downloadEntries(entries) {
+            this._downloadListPopup.hide();
+            this.menu.close();
+            const musicDir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_MUSIC) ?? GLib.get_home_dir();
+            const targetDir = GLib.build_filenamev([musicDir, "PanelBlaster"]);
+            if (entries.some((entry) => entry.url)) {
+                await this._downloadVideo(entries[0], targetDir);
+                return;
+            }
+            for (const entry of entries) {
+                try {
+                    Main.notify(_("Download finished"), this._player.recorder.saveSong(entry.song, targetDir));
+                } catch (error) {
+                    console.warn(`${Constants.LOG_PREFIX_EXTENSION} saving song failed:[${error}]`);
+                    Main.notify(_("Download failed"), `${entry.label}: ${error.message ?? error}`);
+                }
+            }
+        }
+        async _downloadVideo(entry, targetDir) {
+            if (this._downloading) {
+                Main.notify(_("Download"), _("A download is already running"));
+                return;
+            }
+            this._downloading = true;
+            try {
+                GLib.mkdir_with_parents(targetDir, 0o755);
+                Main.notify(_("Download started"), entry.label);
+                const path = await YtdlpHandler.downloadAudio(entry.url, targetDir, this._downloadProcs);
+                if (this._destroyed) return;
+                if (path) Main.notify(_("Download finished"), path);
+                else Main.notify(_("Download failed"), `${entry.label}: ${_("No matching video found")}`);
+            } catch (error) {
+                console.warn(`${Constants.LOG_PREFIX_EXTENSION} download failed:[${error}]`);
+                if (this._destroyed) return;
+                Main.notify(_("Download failed"), `${entry.label}: ${error.message ?? error}`);
+            } finally {
+                this._downloading = false;
+            }
         }
         onChannelChanged(channel) {
             panelBlasterPanel._activeChannel = channel;
@@ -407,7 +511,7 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             let thumbNailPath = Utils.getConfigPath() + "/" + channelBox._channelInfo.getId();
             if (jsonData.thumbnail) Utils.saveThumbnail(jsonData.thumbnail, thumbNailPath);
             panelBlasterPanel._streamInfoPopup.showThumbnail(channelBox);
-
+            panelBlasterPanel.updateDownloadButton();
         }
         onShortChannelJsonError(errormsg) {
             console.warn(`${Constants.LOG_PREFIX_EXTENSION} ${Constants.LOG_PROCESSED_URL_ERROR}:[${errormsg}]`);

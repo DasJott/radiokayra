@@ -55,6 +55,15 @@ export const SettingsPageHandler = class SettingsPageHandler {
         this._settingsGroup.add(this._right_click_songtitle);
         //CLICK NOW PLAYING TO COPY SONG
 
+        //RECORD SONGS
+        this._record_songs = new Adw.SwitchRow({
+            title: _("Record songs"),
+            subtitle: _("Records the songs of the running station while you listen, so you can save the last ones with the download button. Uses some CPU and a little disk space.")
+        });
+        this._schema.bind(Constants.SCHEMA_RECORD_SONGS, this._record_songs, 'active', Gio.SettingsBindFlags.DEFAULT);
+        this._settingsGroup.add(this._record_songs);
+        //RECORD SONGS
+
         this._panel_height_spin = new Adw.SpinRow({
             title: _("Max Panel Height"),
             subtitle: _("The maximum number of stations shown in the popup before a scrollbar appears."),

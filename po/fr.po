@@ -228,3 +228,72 @@ msgstr "Mettre à jour"
 #: searchaddbutton.js:28
 msgid "Already in your stations"
 msgstr "Déjà dans vos stations"
+
+#: popstreaminfo.js
+msgid "Click to copy artist and title"
+msgstr "Cliquer pour copier l'artiste et le titre"
+
+#: popstreaminfo.js
+msgid "Copied"
+msgstr "Copié"
+
+#: popdownloads.js
+msgid "Download all"
+msgstr "Tout télécharger"
+
+
+#: panelblastermenu.js
+msgid "Download"
+msgstr "Télécharger"
+
+#: panelblastermenu.js
+msgid "A download is already running"
+msgstr "Un téléchargement est déjà en cours"
+
+#: panelblastermenu.js
+msgid "Download started"
+msgstr "Téléchargement démarré"
+
+#: panelblastermenu.js
+msgid "Download finished"
+msgstr "Téléchargement terminé"
+
+#: panelblastermenu.js
+msgid "Download failed"
+msgstr "Échec du téléchargement"
+
+#: panelblastermenu.js
+msgid "No matching video found"
+msgstr "Aucune vidéo correspondante trouvée"
+
+#: panelblastermenu.js
+msgid "No finished song recorded yet"
+msgstr "Aucun titre complet enregistré pour l'instant"
+
+#: panelblastermenu.js
+msgid "Activate \"Record songs\" in the settings to use this function"
+msgstr "Active « Enregistrer les titres » dans les paramètres pour utiliser cette fonction"
+
+#: panelblastermenu.js
+msgid "Install yt-dlp to download videos"
+msgstr "Installe yt-dlp pour télécharger des vidéos"
+
+#: panelblastermenu.js
+msgid "Recording is not available: a GStreamer plugin is missing"
+msgstr "Enregistrement indisponible : un plugin GStreamer est manquant"
+
+#: prefssettingsspage.js
+msgid "Record songs"
+msgstr "Enregistrer les titres"
+
+#: prefssettingsspage.js
+msgid "Records the songs of the running station while you listen, so you can save the last ones with the download button. Uses some CPU and a little disk space."
+msgstr "Enregistre les titres de la station pendant l'écoute afin que tu puisses sauvegarder les derniers avec le bouton de téléchargement. Utilise un peu de CPU et peu d'espace disque."
+
+#: popstreaminfo.js
+msgid "No playback"
+msgstr "Aucune lecture"
+
+#: popstreaminfo.js
+msgid "No title"
+msgstr "Aucun titre"

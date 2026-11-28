@@ -42,6 +42,13 @@
             If true, copies the song title into clipboard when right clicked on the radio icon.
         </description>
     </key>
+    <key name="recordsongs" type="b">
+        <default>false</default>
+        <summary>Record songs</summary>
+        <description>
+            If true, the songs of the running station are recorded (the last ones are kept) so they can be saved.
+        </description>
+    </key>
     <key name="gnomesearch" type="b">
         <default>true</default>
         <summary>Enable native gnome search support</summary>

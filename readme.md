@@ -46,6 +46,7 @@ It utilizes [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [GStreamer](https://g
 * Supports all direct audio stream urls including local audio files.
 * Supports a wide range of streaming websites that requires url resolving such as youtube, twitter, rumble etc. Here is the list from [yt-dlp page](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
 * Live channels that are detected by yt-dlp have a live icon below their thumbnail. Otherwise its duration is displayed in hh:mm:ss format.
+* Records the songs of the running station (switch in settings, on by default) and keeps the last 5 complete ones. The download button in the controls row lists them, a click saves one to `~/Music/PanelBlaster` as Ogg Vorbis. The song that is already running when you start listening is never complete and is skipped. Needs the GStreamer plugins for Vorbis / Ogg and `splitmuxsink` (gst-plugins-base / -good). For YouTube videos the same button downloads the video's audio with yt-dlp.
 * Language support. For now only English and Turkish. But no coding necessary to add more languages. See [Gjs guide](https://gjs.guide/extensions/development/translations.html#scanning-for-translatable-strings)
 
 ## v2.0:

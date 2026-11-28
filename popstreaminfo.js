@@ -1,10 +1,12 @@
 import Gio from "gi://Gio";
+import GLib from "gi://GLib";
 import GObject from "gi://GObject";
 import St from "gi://St";
 import Clutter from "gi://Clutter";
 import Pango from "gi://Pango";
 import GdkPixbuf from "gi://GdkPixbuf";
 
+import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 import * as Animation from "resource:///org/gnome/shell/ui/animation.js";
 
@@ -21,12 +23,14 @@ export const StreamInfoPopup = GObject.registerClass(
             super({
                 hover: false,
                 activate: false,
-                can_focus: true,
+                can_focus: false,
             });
+            // No hover highlight: this is an info area, not a regular menu entry.
+            this.track_hover = false;
+            this._tooltip = null;
             this._channelName = "";
             this._artist = "";
             this._title = "";
-            this.hide();
             this._player = player;
             this._extensionPath = extensionPath;
             this._settings = settings;
@@ -44,7 +48,13 @@ export const StreamInfoPopup = GObject.registerClass(
             this.add_child(this._streamLayout);
 
             // Copy the current song to the clipboard when the now playing area is clicked.
-            this._copySongHandler = this.connect('button-press-event', () => this.copySongToClipboard());
+            this._copySongHandler = this.connect('button-press-event', () => {
+                return this.copySongToClipboard();
+            });
+            this.connect('enter-event', () => { this.showCopyTooltip(); return Clutter.EVENT_PROPAGATE; });
+            this.connect('leave-event', () => { this.hideCopyTooltip(); return Clutter.EVENT_PROPAGATE; });
+            this.connect('notify::mapped', () => { if (!this.mapped) this.hideCopyTooltip(); });
+            this.connect('destroy', () => this.hideCopyTooltip());
 
             //Loading info
             this._loadingSpinner = new Animation.Spinner(16);
@@ -119,6 +129,7 @@ export const StreamInfoPopup = GObject.registerClass(
 
             //Song title Info
             this._songLabel = new St.Label({
+                style_class: "panelblaster-song-label",
                 x_align: Clutter.ActorAlign.CENTER,
                 x_expand: true,
                 reactive: true,
@@ -135,9 +146,65 @@ export const StreamInfoPopup = GObject.registerClass(
             this._streamLayout.add_child(this._onair);
             this.hideOnAir();
             this.stateReady();
+            // Always visible, so the menu does not change height when playback starts.
+            this.showThumbnailGeneric();
+            this.resetTags();
         }
 
+        showCopyTooltip() {
+            if (this._copiedTimeoutId) return; // "Copied" is being shown
+            if (!this._settings?.get_boolean(Constants.SCHEMA_RIGHTCLICK_COPYSONG))
+                return;
+            if (Utils.isEmptyString(this._artist) && Utils.isEmptyString(this._title))
+                return;
+            this.hideCopyTooltip();
+            this._tooltipTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 600, () => {
+                this._tooltipTimeoutId = 0;
+                this._showTooltipText(_("Click to copy artist and title"));
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+        showCopiedTooltip() {
+            this.hideCopyTooltip();
+            this._showTooltipText(_("Copied"));
+            this._copiedTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2000, () => {
+                this._copiedTimeoutId = 0;
+                this.hideCopyTooltip();
+                return GLib.SOURCE_REMOVE;
+            });
+        }
+        _showTooltipText(text) {
+            if (!this._tooltip) {
+                this._tooltip = new St.Label({ style_class: "song-info-panel-tooltip" });
+                // Top chrome is stacked above the popup menu itself.
+                Main.layoutManager.addTopChrome(this._tooltip);
+                this._tooltip.opacity = 0;
+                this._tooltip.ease({ opacity: 255, duration: 200, mode: Clutter.AnimationMode.EASE_OUT_QUAD });
+            }
+            this._tooltip.text = text;
+            const [x, y] = this.get_transformed_position();
+            const [, tipW] = this._tooltip.get_preferred_width(-1);
+            const monitor = Main.layoutManager.findMonitorForActor(this);
+            let tx = Math.floor(x + this.width / 2 - tipW / 2);
+            if (monitor) tx = Math.max(monitor.x + 6, Math.min(tx, monitor.x + monitor.width - tipW - 6));
+            this._tooltip.set_position(tx, Math.floor(y + this.height));
+        }
+        hideCopyTooltip() {
+            for (const key of ["_tooltipTimeoutId", "_copiedTimeoutId"]) {
+                if (this[key]) {
+                    GLib.source_remove(this[key]);
+                    this[key] = 0;
+                }
+            }
+            if (this._tooltip) {
+                this._tooltip.remove_all_transitions();
+                Main.layoutManager.removeChrome(this._tooltip);
+                this._tooltip.destroy();
+                this._tooltip = null;
+            }
+        }
         clear() {
+            this.hideCopyTooltip();
             this._streamLayout?.destroy();
             this._streamLayout = null;
             this._onair?.destroy();
@@ -167,8 +234,10 @@ export const StreamInfoPopup = GObject.registerClass(
             let song = this._artist ?? "";
             if (!Utils.isEmptyString(song)) song += " ";
             song += this._title ?? "";
-            if (!Utils.isEmptyString(song))
+            if (!Utils.isEmptyString(song)) {
                 St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, song);
+                this.showCopiedTooltip();
+            }
             return Clutter.EVENT_STOP;
         }
         statePlaying(channelBox) {
@@ -180,6 +249,8 @@ export const StreamInfoPopup = GObject.registerClass(
             this._loadingSpinner.stop();
             this._loadingSpinner.hide();
             this._loadtxt.hide();
+            // Playing, but no song info arrived (yet).
+            if (Utils.isEmptyString(this._artist) && Utils.isEmptyString(this._title)) this._showNoSong(_("No title"));
             this.showThumbnail(channelBox);
             this.setChannelName(channelBox._channelInfo.getName());
             this.show();
@@ -191,6 +262,7 @@ export const StreamInfoPopup = GObject.registerClass(
             //YtdlpHandler.getChannelJson_async(channelBox._channelInfo.getId(), channelBox._channelInfo.getUri(), this);
         }
         stateLoading() {
+            this._setSongText("");
             this._thumbnail.opacity = 110;
             this._loadingSpinner.play();
             this._loadingSpinner.show();
@@ -206,6 +278,19 @@ export const StreamInfoPopup = GObject.registerClass(
             this._loadingSpinner.hide();
             this._loadtxt.hide();
         }
+        // Dimmed text in the song line when there is no song info; real info is shown normally.
+        _setSongText(text, dim = false) {
+            this._songLabel.text = text;
+            this._songLabel.opacity = dim ? 150 : 255;
+            this._songLabel.show();
+        }
+        _showNoSong(text) {
+            this._artist = "";
+            this._title = "";
+            this._artistLabel.text = "";
+            this._artistLabel.hide();
+            this._setSongText(text, true);
+        }
         setChannelName(channelName) {
             this._channelName = channelName;
             this._channelNameLabel.text = Utils.processSpecialCharacters(
@@ -213,13 +298,16 @@ export const StreamInfoPopup = GObject.registerClass(
                 false,
             );
         }
+        // Nothing is playing.
         resetTags() {
-            this._artistLabel.text = "";
-            this._songLabel.text = "";
-            this._artistLabel.hide();
-            this._songLabel.hide();
+            this._showNoSong(_("No playback"));
         }
         onNewTag(artist, title) {
+            if (Utils.isEmptyString(artist) && Utils.isEmptyString(title)) {
+                // The station explicitly sent an empty title.
+                this._showNoSong(_("No title"));
+                return;
+            }
             this._artist = artist;
             this._title = title;
 
@@ -238,6 +326,7 @@ export const StreamInfoPopup = GObject.registerClass(
             }
             this._artistLabel.text = artist;
             this._songLabel.text = title;
+            this._songLabel.opacity = 255;
         }
         doesThumbnailExist(channelBox) {
             let thumbNailPath = Utils.getConfigPath() + "/" + channelBox._channelInfo.getId();
