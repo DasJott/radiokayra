@@ -1,5 +1,5 @@
 // Version shown on the About page of the preferences.
-export const VERSION = "4";
+export const VERSION = "5";
 
 export const VOLUME_LEVEL_MUTED = 0;
 export const VOLUME_LEVEL_LOW = 0.3;

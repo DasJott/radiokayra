@@ -1,6 +1,6 @@
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
-import Soup from "gi://Soup?version=3.0";
+import Soup from "gi://Soup";
 
 import * as Constants from "./constants.js";
 
@@ -9,7 +9,7 @@ import * as Constants from "./constants.js";
 // - YouTube videos: the video's thumbnail, derived from its id (no yt-dlp needed).
 // Logos of other yt-dlp sites still come with the first playback (yt-dlp knows them).
 
-const RADIO_BROWSER_BYURL = "https://all.api.radio-browser.info/json/stations/byurl";
+const RADIO_BROWSER_BYURL = `https://${Constants.RADIO_SEARCH_SERVER_URL}/json/stations/byurl`;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 let session = null;
@@ -24,12 +24,15 @@ export function destroy() {
     session = null;
 }
 
-function getBytes(url) {
+// All requests take a Gio.Cancellable: a cancelled request resolves to null / false.
+function getBytes(url, cancellable) {
     return new Promise((resolve) => {
-        let message;
-        try { message = Soup.Message.new("GET", url); } catch (e) { resolve(null); return; }
-        if (!message) { resolve(null); return; }
-        getSession().send_and_read_async(message, GLib.PRIORITY_LOW, null, (s, result) => {
+        const message = Soup.Message.new("GET", url);
+        if (!message) {
+            resolve(null);
+            return;
+        }
+        getSession().send_and_read_async(message, GLib.PRIORITY_LOW, cancellable, (s, result) => {
             try {
                 const bytes = s.send_and_read_finish(result);
                 if (message.get_status() !== Soup.Status.OK) { resolve(null); return; }
@@ -49,8 +52,8 @@ export function youtubeThumbnail(uri) {
 }
 
 // The logo radio-browser.info knows for a stream url, or null.
-async function findStationLogo(streamUrl) {
-    const result = await getBytes(`${RADIO_BROWSER_BYURL}?url=${encodeURIComponent(streamUrl)}`);
+async function findStationLogo(streamUrl, cancellable) {
+    const result = await getBytes(`${RADIO_BROWSER_BYURL}?url=${encodeURIComponent(streamUrl)}`, cancellable);
     if (!result) return null;
     try {
         const stations = JSON.parse(new TextDecoder().decode(result.bytes.get_data()));
@@ -64,15 +67,15 @@ async function findStationLogo(streamUrl) {
 }
 
 // Downloads an image to path. Resolves to true on success.
-export async function downloadImage(url, path) {
+export async function downloadImage(url, path, cancellable) {
     if (!url) return false;
-    const result = await getBytes(url);
+    const result = await getBytes(url, cancellable);
     if (!result || !result.type.startsWith("image/")) return false;
     const size = result.bytes.get_size();
     if (size === 0 || size > MAX_IMAGE_BYTES) return false;
     return new Promise((resolve) => {
         Gio.File.new_for_path(path).replace_contents_bytes_async(result.bytes, null, false,
-            Gio.FileCreateFlags.REPLACE_DESTINATION, null, (file, res) => {
+            Gio.FileCreateFlags.REPLACE_DESTINATION, cancellable, (file, res) => {
                 try {
                     file.replace_contents_finish(res);
                     resolve(true);
@@ -85,9 +88,9 @@ export async function downloadImage(url, path) {
 }
 
 // Finds and saves the logo of a station. Resolves to true when one was saved.
-export async function fetchLogo(channelInfo, path) {
+export async function fetchLogo(channelInfo, path, cancellable) {
     const url = channelInfo.getUseYtdlp()
         ? youtubeThumbnail(channelInfo.getUri())
-        : await findStationLogo(channelInfo.getUri());
-    return downloadImage(url, path);
+        : await findStationLogo(channelInfo.getUri(), cancellable);
+    return downloadImage(url, path, cancellable);
 }

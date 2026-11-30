@@ -260,11 +260,7 @@ export const StationsPageHandler = class StationsPageHandler {
         this._channelsReadWrite.writeChannelsFile(this._channels);
 
         // Live-update the panel popup menu while the settings window is still open.
-        try {
-            this._panelBlasterPrefs.getSettings().set_string(Constants.SCHEMA_CHANNELS_CHANGE_EVENT, Utils.uuidv4());
-        } catch (e) {
-            console.warn(`${Constants.LOG_PREFIX_CHANNELS} [${e}]`);
-        }
+        this._panelBlasterPrefs.getSettings().set_string(Constants.SCHEMA_CHANNELS_CHANGE_EVENT, Utils.uuidv4());
 
         // Keep the "already added" state of the search result buttons in sync.
         this._panelBlasterPrefs._searchRadioPageHandler?.refreshAddButtons();

@@ -1,5 +1,4 @@
 import Gst from "gi://Gst";
-import GObject from "gi://GObject";
 import GLib from "gi://GLib";
 import Gio from "gi://Gio";
 import * as Constants from "./constants.js";
@@ -18,19 +17,27 @@ import * as Constants from "./constants.js";
 
 let sessionCounter = 0;
 
-// Sound settings, pavucontrol or Helvum show the stream as "PanelBlaster" instead of "gnome-shell".
-function nameAudioStream(element) {
-  const has = (name) => GObject.Object.find_property.call(element.constructor, name) !== null;
-  if (has("client-name")) element.set_property("client-name", "PanelBlaster");
-  if (has("stream-properties"))
-    element.set_property("stream-properties", Gst.Structure.new_from_string("props, application.name=PanelBlaster, media.role=music"));
+// The audio output. pulsesink (the usual way also under PipeWire) is created here, so the stream can be named
+// "PanelBlaster" (instead of "gnome-shell") before it starts: autoaudiosink would create its sink later in a
+// streaming thread, where no JavaScript can run. Falls back to autoaudiosink without a name.
+function createOutputSink() {
+  const pulse = Gst.ElementFactory.make("pulsesink", "outsink");
+  if (pulse) {
+    pulse.set_property("client-name", "PanelBlaster");
+    pulse.set_property("stream-properties", Gst.Structure.new_from_string("props, application.name=PanelBlaster, media.role=music"));
+    if (pulse.set_state(Gst.State.READY) !== Gst.StateChangeReturn.FAILURE) {
+      pulse.set_state(Gst.State.NULL);
+      return pulse;
+    }
+  }
+  return Gst.ElementFactory.make("autoaudiosink", "outsink");
 }
 
 export class StreamRecorder {
   constructor() {
     this.available = true; // false once it turned out that a GStreamer plugin for recording is missing
     this.songs = []; // finished recordings, newest first: {artist, title, path, duration}
-    this.onSongsChanged = null;
+    this.onSongsChanged = () => {};
     this.minSeconds = Constants.RECORD_MIN_SECONDS;
     this.maxSongs = 5; // how many finished songs are kept (setting), see setMaxSongs()
 
@@ -53,8 +60,8 @@ export class StreamRecorder {
   // The element to hand to playbin's "audio-sink" (`sink` is only overridden by tests).
   // splitmuxsink reaches PAUSED only once data arrives; with a closed valve it would block preroll, so the
   // recording branch is built only while recording is on (see needsRebuild()).
-  createSinkBin(sink = "autoaudiosink") {
-    const playback = `tee name=tee ! queue name=playq max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! volume name=vol ! ${sink} name=outsink`;
+  createSinkBin(sink = null) {
+    const playback = "tee name=tee ! queue name=playq max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! volume name=vol";
     const record = "tee. ! queue name=recq ! valve name=gate drop=true ! audioconvert ! audioresample ! vorbisenc name=enc quality=0.5";
     this._bin = null;
     this._sms = null;
@@ -83,11 +90,10 @@ export class StreamRecorder {
       }
     }
     this._bin ??= this._parse(playback);
-    this._outsink = this._bin.get_by_name("outsink");
-    // autoaudiosink creates the real sink only when it starts.
-    this._bin.connect("deep-element-added", (_bin, _parent, element) => nameAudioStream(element));
-    nameAudioStream(this._outsink);
+    this._outsink = sink ? Gst.ElementFactory.make(sink, "outsink") : createOutputSink();
+    this._bin.add(this._outsink);
     this._vol = this._bin.get_by_name("vol");
+    this._vol.link(this._outsink);
     this._vol.set_property("volume", this._volume);
     this._slots = [];
     this._slot = null;
@@ -210,11 +216,11 @@ export class StreamRecorder {
     }
     this.songs.unshift({ artist: slot.artist, title: slot.title, path: location, duration });
     this._trimSongs();
-    this.onSongsChanged?.();
+    this.onSongsChanged();
   }
 
   _startTimer() {
-    if (this._timer) return;
+    this._stopTimer();
     this._timer = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 1, () => {
       if (this._slot && (GLib.get_monotonic_time() - this._slot.startedAt) / 1000000 > Constants.RECORD_MAX_SECONDS) {
         // No title change for ages: not a song. Start over, so the file does not grow forever.
@@ -237,7 +243,7 @@ export class StreamRecorder {
   // The user's setting. Lowering it deletes the oldest recordings right away.
   setMaxSongs(count) {
     this.maxSongs = Math.max(1, count);
-    if (this._trimSongs()) this.onSongsChanged?.();
+    if (this._trimSongs()) this.onSongsChanged();
   }
   // Deletes the oldest songs beyond maxSongs; true if any were deleted.
   _trimSongs() {
@@ -252,7 +258,7 @@ export class StreamRecorder {
   clearSongs() {
     for (const song of this.songs) this._delete(song.path);
     this.songs = [];
-    this.onSongsChanged?.();
+    this.onSongsChanged();
   }
 
   // Copies a recorded song to targetDir and returns the new path.
@@ -293,7 +299,7 @@ export class StreamRecorder {
   destroy() {
     this._stopTimer();
     this.songs = [];
-    this.onSongsChanged = null;
+    this.onSongsChanged = () => {};
     this._bin = null;
     this._sms = null;
     this._gate = null;

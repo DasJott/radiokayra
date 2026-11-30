@@ -22,8 +22,7 @@ export const SearchAddButton = class SearchAddButton {
         this.refresh();
     }
     refresh() {
-        let added = false;
-        try { added = this._isAdded(); } catch (e) { /* treat as not added */ }
+        const added = this._isAdded();
         this.widget.icon_name = added ? Constants.ICON_CHANNEL_ADDED : Constants.ICON_ADD_CHANNEL;
         this.widget.sensitive = !added;
         this.widget.tooltip_text = added ? _("Already in your stations") : _("Add");

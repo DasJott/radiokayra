@@ -26,7 +26,10 @@ export const AboutPageHandler = class AboutPageHandler {
         title_text += _('A foss hobby project by DasJott\n');
         title_text += _('continued from Ayhan Avcı (2024-2025).');
 
-        this.about = new Adw.PreferencesGroup({ title: title_text, description: _("Mid clicking the radio icon toggles play / stop.\nDon't forget to install yt-dlp &amp; gstreamer. Links at the bottom. Enjoy!")});
+        this.about = new Adw.PreferencesGroup({
+            title: title_text,
+            description: _("Mid clicking the radio icon toggles play / stop.\nDon't forget to install yt-dlp &amp; gstreamer. Links at the bottom. Enjoy!"),
+        });
         this._aboutPage.add(this.about);
 
         this._urlsGroup = new Adw.PreferencesGroup({ title: _('Links')});

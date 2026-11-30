@@ -270,7 +270,9 @@ export const StreamInfoPopup = GObject.registerClass(
                 return;
             }
             const rgb = color.join(", ");
-            this._card.style = `background-gradient-direction: vertical; background-gradient-start: rgba(${rgb}, ${Constants.CARD_TINT_ALPHA}); background-gradient-end: rgba(${rgb}, ${Constants.CARD_TINT_END_ALPHA});`;
+            this._card.style = "background-gradient-direction: vertical; " +
+                `background-gradient-start: rgba(${rgb}, ${Constants.CARD_TINT_ALPHA}); ` +
+                `background-gradient-end: rgba(${rgb}, ${Constants.CARD_TINT_END_ALPHA});`;
         }
         showOnAir() {
             this._onair.gicon = Gio.icon_new_for_string(this._extensionPath + Constants.ICON_RADIO_ON_AIR_PATH);

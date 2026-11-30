@@ -57,7 +57,6 @@ export const ChannelBox = GObject.registerClass(
             this._equalizer.connect("notify::mapped", () => this._updateEqualizerTimer());
             this.add_child(this._equalizer);
             this._eqTimer = 0;
-            this.connect("destroy", () => this._stopEqualizerTimer());
         }
 
         _drawEqualizer(area) {
@@ -84,20 +83,22 @@ export const ChannelBox = GObject.registerClass(
         }
         // Repaints only while the menu is open and the equalizer is shown.
         _updateEqualizerTimer() {
-            if (this._equalizer.visible && this._equalizer.mapped) {
-                if (!this._eqTimer) {
-                    this._eqTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => {
-                        this._equalizer.queue_repaint();
-                        return GLib.SOURCE_CONTINUE;
-                    });
-                }
-            } else {
-                this._stopEqualizerTimer();
-            }
+            this._stopEqualizerTimer();
+            if (!this._equalizer.visible || !this._equalizer.mapped) return;
+            this._eqTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 40, () => {
+                this._equalizer.queue_repaint();
+                return GLib.SOURCE_CONTINUE;
+            });
         }
         _stopEqualizerTimer() {
-            if (this._eqTimer) GLib.source_remove(this._eqTimer);
-            this._eqTimer = 0;
+            if (this._eqTimer) {
+                GLib.source_remove(this._eqTimer);
+                this._eqTimer = 0;
+            }
+        }
+        destroy() {
+            this._stopEqualizerTimer();
+            super.destroy();
         }
 
         // Ornament is at the end: no start padding (as in PopupImageMenuItem).

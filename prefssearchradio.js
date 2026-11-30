@@ -1,7 +1,7 @@
 import Adw from "gi://Adw";
 import GLib from 'gi://GLib';
 import Gio from "gi://Gio";
-import Soup from 'gi://Soup?version=3.0';
+import Soup from 'gi://Soup';
 import * as Utils from "./utils.js";
 import * as Constants from "./constants.js";
 import { SearchAddButton } from "./searchaddbutton.js";
@@ -148,30 +148,28 @@ export const SearchRadioPageHandler = class ChannelInfo {
             });
     }
     addSearchRow(apiStation) {
-        try {
-            const details = [
-                apiStation.country,
-                apiStation.codec,
-                apiStation.bitrate ? `${apiStation.bitrate} kb/s` : null,
-            ].filter((part) => !Utils.isEmptyString(part)).join(" · ");
-            const tags = (apiStation.tags ?? "").split(",").map((tag) => tag.trim()).filter((tag) => tag.length > 0)
-                .slice(0, 6).join(", ");
+        const details = [
+            apiStation.country,
+            apiStation.codec,
+            apiStation.bitrate ? `${apiStation.bitrate} kb/s` : null,
+        ].filter((part) => !Utils.isEmptyString(part)).join(" · ");
+        const tags = (apiStation.tags ?? "").split(",").map((tag) => tag.trim()).filter((tag) => tag.length > 0)
+            .slice(0, 6).join(", ");
 
-            const tile = PrefsUi.createImageTile(44, 44);
-            const favicon = apiStation.favicon;
-            if (favicon && !favicon.endsWith('/')) tile.showUri(favicon);
+        const tile = PrefsUi.createImageTile(44, 44);
+        const favicon = apiStation.favicon;
+        if (favicon && !favicon.endsWith('/')) tile.showUri(favicon);
 
-            const addButton = new SearchAddButton(
-                () => this.isChannelAdded(apiStation),
-                () => {
-                    this._panelBlasterPrefs.channelsChanged = true;
-                    this.addChannel(apiStation);
-                });
-            this._addButtons.push(addButton);
-            const row = PrefsUi.createResultRow(apiStation.name, tags ? `${details}\n${tags}` : details,
-                apiStation.url, tile, addButton);
-            this._card.listBox.append(row);
-        } catch (e) { console.debug(`${Constants.LOG_PREFIX_RADIO_SEARCH} ${Constants.LOG_ERROR_ADD_SEARCH_ROW} [${e}]`); }
+        const addButton = new SearchAddButton(
+            () => this.isChannelAdded(apiStation),
+            () => {
+                this._panelBlasterPrefs.channelsChanged = true;
+                this.addChannel(apiStation);
+            });
+        this._addButtons.push(addButton);
+        const row = PrefsUi.createResultRow(apiStation.name, tags ? `${details}\n${tags}` : details,
+            apiStation.url, tile, addButton);
+        this._card.listBox.append(row);
     }
 
     refreshAddButtons() {

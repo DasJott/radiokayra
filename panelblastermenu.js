@@ -33,10 +33,12 @@ export const PanelBlasterMenuButton = GObject.registerClass(
     },
     class PanelBlasterMenuButton extends PanelMenu.Button {
         destroy() {
-            this._destroyed = true;
-            this._player.stop();
-            this._player.disconnectSourceBus();
-            this._player.recorder.destroy();
+            if (this._channelsRebuildId) {
+                GLib.source_remove(this._channelsRebuildId);
+                this._channelsRebuildId = 0;
+            }
+            this._cancellable.cancel(); // pending yt-dlp, download and logo requests
+            Logos.destroy();
 
             this._settings.disconnect(this._settings_changed_handler);
             this._settings.disconnect(this._height_changed_handler);
@@ -44,14 +46,13 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this._settings.disconnect(this._search_event_handler);
             this._settings.disconnect(this._record_handler);
             this._settings.disconnect(this._max_songs_handler);
-            this._trackSource?.destroy();
-            this._trackSource = null;
             St.Settings.get().disconnect(this._animations_handler);
 
-            if (this._channelsRebuildId) GLib.source_remove(this._channelsRebuildId);
-            Logos.destroy();
-            for (const proc of this._downloadProcs) proc.force_exit();
-            this._downloadProcs.clear();
+            this._player.stop();
+            this._player.disconnectSourceBus();
+            this._player.recorder.destroy();
+            this._trackSource?.destroy();
+            this._trackSource = null;
 
             this.setTrayIconStopped();
             this._setPlayingChannel("");
@@ -65,19 +66,15 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this._streamInfoPopup = null;
             this._downloadListPopup = null;
 
-            this._trayIcon?.destroy();
+            this._trayIcon.destroy();
             this._trayIcon = null;
 
-            this._channelSection?.destroy();
+            // The station list is part of the menu, which super.destroy() destroys.
             this._channelSection = null;
-
-            this._scrollViewMenuSection?.destroy();
             this._scrollViewMenuSection = null;
-
-            this._channelScrollView?.destroy();
             this._channelScrollView = null;
 
-            this._tooltip?.destroy();
+            this._tooltip.destroy();
             this._tooltip = null;
 
             if (this._provider !== null) {
@@ -124,13 +121,9 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                     return Clutter.EVENT_STOP;
                 }
             }
-            // Older shells: PanelMenu.Button handles clicks here. Shell 50 no longer implements
-            // vfunc_event, and calling super would throw on every single event.
-            try {
-                return super.vfunc_event(event);
-            } catch (_e) {
-                return Clutter.EVENT_PROPAGATE;
-            }
+            // GNOME 50+ opens the menu with its click gesture and has no vfunc_event in PanelMenu.Button.
+            if (this._clickGesture) return Clutter.EVENT_PROPAGATE;
+            return super.vfunc_event(event);
         }
 
         _init(extension) {
@@ -156,7 +149,7 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             this._lastNotifiedTrack = null;
             this._panelBlasterExtension = extension;
             this._settings = extension.getSettings();
-            this._downloadProcs = new Set();
+            this._cancellable = new Gio.Cancellable(); // cancelled in destroy()
             this._downloading = false;
             this._path = extension.path;
             this._activeChannel = null;
@@ -370,8 +363,8 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                 if (last !== undefined && (!retry || GLib.get_monotonic_time() - last < 60 * GLib.USEC_PER_SEC)) continue;
                 if (box.doesThumbnailExist()) continue;
                 this._logoAttempts.set(id, GLib.get_monotonic_time());
-                const saved = await Logos.fetchLogo(box._channelInfo, box.thumbnailPath());
-                if (this._destroyed) return;
+                const saved = await Logos.fetchLogo(box._channelInfo, box.thumbnailPath(), this._cancellable);
+                if (this._cancellable.is_cancelled()) return;
                 if (saved) this._onLogoSaved(id);
             }
         }
@@ -569,13 +562,12 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             try {
                 GLib.mkdir_with_parents(targetDir, 0o755);
                 Main.notify(_("Download started"), entry.label);
-                const path = await YtdlpHandler.downloadAudio(entry.url, targetDir, this._downloadProcs);
-                if (this._destroyed) return;
+                const path = await YtdlpHandler.downloadAudio(entry.url, targetDir, this._cancellable);
                 if (path) Main.notify(_("Download finished"), path);
                 else Main.notify(_("Download failed"), `${entry.label}: ${_("No matching video found")}`);
             } catch (error) {
+                if (error instanceof GLib.Error && error.matches(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
                 console.warn(`${Constants.LOG_PREFIX_EXTENSION} download failed:[${error}]`);
-                if (this._destroyed) return;
                 Main.notify(_("Download failed"), `${entry.label}: ${this._ytdlpErrorText(error)}`);
             } finally {
                 this._downloading = false;
@@ -590,7 +582,7 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             panelBlasterPanel.stateLoadingChannel();
 
             if (panelBlasterPanel._activeChannel.isResolved()) panelBlasterPanel.playResolvedUrl();
-            else YtdlpHandler.getShortChannelJson(panelBlasterPanel._activeChannel, this);
+            else YtdlpHandler.getShortChannelJson(panelBlasterPanel._activeChannel, this, panelBlasterPanel._cancellable);
         }
         onPlayClicked() {
             if (panelBlasterPanel._activeChannel === null) return; //"Play Clicked: No active channels!"
@@ -605,10 +597,10 @@ export const PanelBlasterMenuButton = GObject.registerClass(
                 const activeId = panelBlasterPanel._activeChannel._channelInfo.getId();
                 if (panelBlasterPanel._player.isSourceReady() && panelBlasterPanel._sourceChannelId === activeId)
                     panelBlasterPanel._player.play();
-                else if (panelBlasterPanel._activeChannel.isResolved()) //First time play is clicked. It plays last played channel. Source wasn't ready but url is resolved. Likely a non-youtube stream.
+                else if (panelBlasterPanel._activeChannel.isResolved()) // first play of a direct stream
                     panelBlasterPanel.playResolvedUrl();
-                else  //First time play is clicked. It plays last played channel. Source isn't ready neither the url. Likely a youtube channel.
-                    YtdlpHandler.getShortChannelJson(panelBlasterPanel._activeChannel, panelBlasterPanel);
+                else // first play of a channel that yt-dlp has to resolve
+                    YtdlpHandler.getShortChannelJson(panelBlasterPanel._activeChannel, panelBlasterPanel, panelBlasterPanel._cancellable);
 
             }
         }
@@ -627,7 +619,6 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             panelBlasterPanel.onChannelChanged(channel);
         }
         onShortChannelJsonSuccess(channelBox, jsonData) {
-            if (this._destroyed) return; //yt-dlp returned after the extension was disabled
             if (!panelBlasterPanel._isActive(channelBox)) return; //User chose another channel before yt-dlp returned
             panelBlasterPanel._activeChannel.setResolvedUrl(jsonData.url);
             panelBlasterPanel._activeChannel.setIsLive(jsonData.is_live);
@@ -635,14 +626,13 @@ export const PanelBlasterMenuButton = GObject.registerClass(
             panelBlasterPanel.playResolvedUrl();
 
             const id = channelBox._channelInfo.getId();
-            Logos.downloadImage(jsonData.thumbnail, channelBox.thumbnailPath()).then((saved) => {
-                if (saved && !panelBlasterPanel._destroyed) panelBlasterPanel._onLogoSaved(id);
+            Logos.downloadImage(jsonData.thumbnail, channelBox.thumbnailPath(), panelBlasterPanel._cancellable).then((saved) => {
+                if (saved) panelBlasterPanel._onLogoSaved(id);
             });
             panelBlasterPanel.updateDownloadButton();
         }
         onShortChannelJsonError(channelBox, error) {
             console.warn(`${Constants.LOG_PREFIX_EXTENSION} ${Constants.LOG_PROCESSED_URL_ERROR}:[${error}]`);
-            if (this._destroyed) return;
             if (!panelBlasterPanel._isActive(channelBox)) return; // another station may already play
 
             panelBlasterPanel.setTrayIconStopped();

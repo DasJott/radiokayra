@@ -8,13 +8,9 @@ import * as Constants from "./constants.js";
 // Width and height of an image file, or null if it does not exist or is no readable image.
 export function getImageSize(path) {
     if (!path) return null;
-    try {
-        const [format, width, height] = GdkPixbuf.Pixbuf.get_file_info(path);
-        if (!format || width <= 0 || height <= 0) return null;
-        return { width, height };
-    } catch (_e) {
-        return null;
-    }
+    const [format, width, height] = GdkPixbuf.Pixbuf.get_file_info(path);
+    if (!format || width <= 0 || height <= 0) return null;
+    return { width, height };
 }
 
 // Shows an image in a St.Bin. An St.Icon cannot be clipped to rounded corners, a CSS background image can:

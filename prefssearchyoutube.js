@@ -20,7 +20,7 @@ export const SearchYoutubePageHandler = class ChannelInfo {
         this._searchDebouncer?.clear();
         this._searchDebouncer = null;
         // Don't leave yt-dlp running after the settings window is closed.
-        try { this.proc?.force_exit(); } catch (e) { /* already finished */ }
+        this.proc?.force_exit();
         this.proc = null;
     }
     createPage() {
@@ -84,13 +84,7 @@ export const SearchYoutubePageHandler = class ChannelInfo {
         this._card.setPlaceholder(_("Searching…"));
         this._layout.setBusy(true);
 
-        try {
-            if (this.proc)
-                this.proc.force_exit();
-        }
-        catch(error) {
-            console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_CREATE_SEARCH_RESULTS}:  [${error}]`);
-        }
+        this.proc?.force_exit();
 
         this.searchProc = YtdlpHandler.searchYoutube(this.searchEntry.get_text(), this);
     }
@@ -100,46 +94,39 @@ export const SearchYoutubePageHandler = class ChannelInfo {
     }
 
     callBackSearchResultLine(searchString, line) {
-        //{"channel:":"Lofi Girl", "url:":"https://www.youtube.com/watch?v=HuFYqnbVbzY", "title":"jazz lofi radio 🎷 beats to chill/study to","thumbnail":"https://i.ytimg.com/vi/HuFYqnbVbzY/maxresdefault.jpg", "is_live":True, "duration":"NA", "like_count":26470},
-        try {
-            let youtubeVideoData = null;
-            try { youtubeVideoData = JSON.parse(line); }
-            catch(error) {
-                console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_CALLBACK_RESULTS}:  [${error}] [${line}]`);
-                return false;
-            }
-            if (youtubeVideoData === null) return false;
-            // Only single videos: a search also lists channels and playlists ("YoutubeTab"), which can't be played as a station.
-            if (youtubeVideoData.ie_key !== "Youtube") return false;
-
-            const known = (value) => !Utils.isEmptyString(value) && value !== "NA";
-            const length = youtubeVideoData.live_status === "is_live" ? _("Live")
-                : known(youtubeVideoData.duration) ? youtubeVideoData.duration : null;
-            const views = youtubeVideoData.view_count > 0
-                ? _("Views: ") + youtubeVideoData.view_count.toLocaleString() : null;
-            const details = [length, views].filter((part) => part !== null).join(" · ");
-            const channel = known(youtubeVideoData.channel) ? youtubeVideoData.channel : "";
-            const subtitle = [channel, details].filter((part) => part.length > 0).join("\n");
-
-            // 16:9 like the video thumbnails; loaded in the background, so the window never blocks.
-            const tile = PrefsUi.createImageTile(80, 45);
-            tile.showUri(youtubeVideoData.thumbnail);
-
-            const addButton = new SearchAddButton(
-                () => this.isVideoAdded(youtubeVideoData),
-                () => {
-                    this.panelBlasterPrefs.channelsChanged = true;
-                    this.addYoutubeVideo(youtubeVideoData);
-                });
-            this._addButtons.push(addButton);
-            const row = PrefsUi.createResultRow(youtubeVideoData.title, subtitle, youtubeVideoData.url, tile, addButton);
-            this._card.listBox.append(row);
-            return true;
-        }
-        catch (error) {
-            console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_CALLBACK_RESULTS} 2:  [${error}] [${line}]`);
+        let youtubeVideoData = null;
+        try { youtubeVideoData = JSON.parse(line); }
+        catch(error) {
+            console.warn(`${Constants.LOG_PREFIX_YOUTUBE_SEARCH} ${Constants.LOG_ERROR_CALLBACK_RESULTS}:  [${error}] [${line}]`);
             return false;
         }
+        if (youtubeVideoData === null) return false;
+        // Only single videos: a search also lists channels and playlists ("YoutubeTab"), which can't be played as a station.
+        if (youtubeVideoData.ie_key !== "Youtube") return false;
+
+        const known = (value) => !Utils.isEmptyString(value) && value !== "NA";
+        const length = youtubeVideoData.live_status === "is_live" ? _("Live")
+            : known(youtubeVideoData.duration) ? youtubeVideoData.duration : null;
+        const views = youtubeVideoData.view_count > 0
+            ? _("Views: ") + youtubeVideoData.view_count.toLocaleString() : null;
+        const details = [length, views].filter((part) => part !== null).join(" · ");
+        const channel = known(youtubeVideoData.channel) ? youtubeVideoData.channel : "";
+        const subtitle = [channel, details].filter((part) => part.length > 0).join("\n");
+
+        // 16:9 like the video thumbnails; loaded in the background, so the window never blocks.
+        const tile = PrefsUi.createImageTile(80, 45);
+        tile.showUri(youtubeVideoData.thumbnail);
+
+        const addButton = new SearchAddButton(
+            () => this.isVideoAdded(youtubeVideoData),
+            () => {
+                this.panelBlasterPrefs.channelsChanged = true;
+                this.addYoutubeVideo(youtubeVideoData);
+            });
+        this._addButtons.push(addButton);
+        const row = PrefsUi.createResultRow(youtubeVideoData.title, subtitle, youtubeVideoData.url, tile, addButton);
+        this._card.listBox.append(row);
+        return true;
     }
 
     refreshAddButtons() {

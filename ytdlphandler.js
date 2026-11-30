@@ -15,14 +15,15 @@ export function describeError(output) {
   return { message, outdated: OUTDATED_HINTS.test(text) };
 }
 
-export async function getShortChannelJson(channelBox, clientObject) {
+// cancellable: when cancelled, neither callback is called.
+export async function getShortChannelJson(channelBox, clientObject, cancellable) {
   try {
     //yt-dlp -x -O "{\"url\":\"%(urls)s\", \"thumbnail\":\"%(thumbnail)s\", \"is_live\":\"%(is_live)s\"}" https://www.youtube.com/watch?v=yZzBmNEZ1zw
     const proc = Gio.Subprocess.new(
       ["yt-dlp", "-x", "-O", "{\"url\":\"%(urls)s\", \"thumbnail\":\"%(thumbnail)s\", \"is_live\":\"%(is_live)s\", \"duration\":\"%(duration_string)s\"}", channelBox._channelInfo.uri],
       Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
     );
-    const [stdout, stderr] = await proc.communicate_utf8_async(null, null);
+    const [stdout, stderr] = await proc.communicate_utf8_async(null, cancellable);
 
     if (proc.get_successful()) {
       let jsonData = JSON.parse(stdout);
@@ -31,6 +32,7 @@ export async function getShortChannelJson(channelBox, clientObject) {
 
     return stdout;
   } catch (error) {
+    if (cancellable.is_cancelled()) return "";
     console.warn(`${Constants.LOG_PREFIX_YOUTUBE_HANDLER} ${Constants.LOG_ERROR_GET_SHORTJSON}:[${error}]`);
     clientObject.onShortChannelJsonError(channelBox, error);
     return "";
@@ -72,7 +74,9 @@ export async function searchYoutube(searchString, clientObject) {
         "--flat-playlist",
         "-O",
         // %(x|"NA")j emits escaped JSON strings with a fallback; numbers fall back to 0 to stay valid JSON.
-        "{\"ie_key\":%(ie_key|\"NA\")j, \"channel\":%(channel|\"NA\")j, \"url\":%(url|\"NA\")j, \"title\":%(title|\"NA\")j, \"thumbnail\":%(thumbnails.0.url|\"\")j, \"live_status\":%(live_status|\"NA\")j, \"duration\":%(duration_string|\"NA\")j, \"view_count\":%(view_count|0)d}",
+        "{\"ie_key\":%(ie_key|\"NA\")j, \"channel\":%(channel|\"NA\")j, \"url\":%(url|\"NA\")j, \"title\":%(title|\"NA\")j, " +
+        "\"thumbnail\":%(thumbnails.0.url|\"\")j, \"live_status\":%(live_status|\"NA\")j, \"duration\":%(duration_string|\"NA\")j, " +
+        "\"view_count\":%(view_count|0)d}",
         "--skip-download"
       ],
       Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE,
@@ -114,8 +118,8 @@ function readOutput(searchString, stdoutStream, clientObject, count, proc) {
 }
 
 // Downloads the audio of one video (yt-dlp). Resolves to the final file path, or null when yt-dlp printed
-// none. Throws on yt-dlp errors. `procs` is a Set the caller can use to cancel running downloads.
-export async function downloadAudio(url, targetDir, procs) {
+// none. Throws on yt-dlp errors; cancelling `cancellable` stops yt-dlp.
+export async function downloadAudio(url, targetDir, cancellable) {
   const hasFfmpeg = GLib.find_program_in_path("ffmpeg") !== null;
   // Without ffmpeg yt-dlp cannot convert, so keep the original audio stream (m4a if possible).
   const format = hasFfmpeg
@@ -130,14 +134,14 @@ export async function downloadAudio(url, targetDir, procs) {
   ];
 
   const proc = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE);
-  procs?.add(proc);
+  const cancelId = cancellable.connect(() => proc.force_exit());
   try {
-    const [stdout, stderr] = await proc.communicate_utf8_async(null, null);
+    const [stdout, stderr] = await proc.communicate_utf8_async(null, cancellable);
     // The whole output: describeError() picks the relevant part.
     if (!proc.get_successful()) throw new Error(stderr.trim() || "yt-dlp failed");
     const path = stdout.trim().split("\n").pop();
     return path ? path : null;
   } finally {
-    procs?.delete(proc);
+    cancellable.disconnect(cancelId);
   }
 }
