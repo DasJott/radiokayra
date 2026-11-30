@@ -60,9 +60,11 @@ export class StreamRecorder {
   // The element to hand to playbin's "audio-sink" (`sink` is only overridden by tests).
   // splitmuxsink reaches PAUSED only once data arrives; with a closed valve it would block preroll, so the
   // recording branch is built only while recording is on (see needsRebuild()).
+  // The vorbis header buffers carry no timestamps; splitmuxsink before GStreamer 1.26 fails on them
+  // ("Queued GOP time is negative"). oggmux takes the headers from the caps, so they can be dropped.
   createSinkBin(sink = null) {
     const playback = "tee name=tee ! queue name=playq max-size-buffers=0 max-size-bytes=0 max-size-time=200000000 ! volume name=vol";
-    const record = "tee. ! queue name=recq ! valve name=gate drop=true ! audioconvert ! audioresample ! vorbisenc name=enc quality=0.5";
+    const record = "tee. ! queue name=recq ! valve name=gate drop=true ! audioconvert ! audioresample ! vorbisenc quality=0.5 ! identity name=enc drop-buffer-flags=header";
     this._bin = null;
     this._sms = null;
     this._gate = null;

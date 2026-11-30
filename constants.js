@@ -47,7 +47,6 @@ export const SCHEMA_GNOME_SEARCH = "gnomesearch";
 export const SCHEMA_RECORD_SONGS = "recordsongs";
 export const SCHEMA_MAX_RECORDED_SONGS = "maxrecordedsongs";
 
-
 export const ICON_RADIO_ON_PATH = "/images/on-symbolic.svg";
 export const ICON_RADIO_OFF_PATH = "/images/off-symbolic.svg";
 export const ICON_RADIO_ON_AIR_PATH = "/images/live-symbolic.svg";
@@ -83,7 +82,6 @@ export const LOG_FAILED_TO_CREATE_CONFIG_FOLDER = "Failed to create config folde
 export const LOG_PREFIX_EXTENSION = "Extension";
 export const LOG_PLAYER_ERROR = "Player error.";
 export const LOG_PROCESSED_URL_ERROR = "Processed url error.";
-
 
 export const LOG_PREFIX_PREPS = "Prefs";
 export const LOG_FAILED_TO_FIND_CHANNEL = "Failed to find channel."

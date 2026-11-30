@@ -44,7 +44,10 @@ export const RadioPlayer = class RadioPlayer {
   play() {
     if (!this.initialized) this.initPipeLine();
     // The recording setting changed since the sink was built: build it again (see StreamRecorder.createSinkBin).
-    if (!this.playing && this.source !== null && this.recorder.needsRebuild()) this.changeChannel(this.uri);
+    // Also after an error: playbin3 of GStreamer 1.24 (Ubuntu 24.04) aborts the whole process (and so GNOME Shell)
+    // on an assertion when it is played again after an error in its output.
+    if (!this.playing && this.source !== null && (this._failed || this.recorder.needsRebuild())) this.changeChannel(this.uri);
+    this._failed = false;
     if (!this.playing) this.recorder.beginSession();
     this.pipeline.set_state(Gst.State.PLAYING);
     this.playing = true;
@@ -104,6 +107,7 @@ export const RadioPlayer = class RadioPlayer {
       case Gst.MessageType.ELEMENT:
         if (Gstpbutils.is_missing_plugin_message(message)) {
           let pluginDescription = Gstpbutils.missing_plugin_message_get_description(message);
+          this._failed = true;
           this.stop();
           if (this.onError !== null)
             this.onError(1, "Gstreamer plugin missing for " + pluginDescription);
@@ -144,6 +148,7 @@ export const RadioPlayer = class RadioPlayer {
         {
           let [error, debug_msg] = message.parse_error();
           console.warn(`${Constants.LOG_PREFIX_RADIO_PLAYER} ${Constants.LOG_ERROR_GST_MESSAGE}: [${error.message}] [${debug_msg}]`);
+          this._failed = true;
           this.stop();
           if (this.onError !== null) this.onError(2, error.message + " " + debug_msg);
           break;
