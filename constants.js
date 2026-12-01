@@ -10,7 +10,7 @@ export const MAX_SONG_TITLE = 80;
 
 // Alpha at the top / bottom of the logo-colored card gradient.
 export const CARD_TINT_ALPHA = 0.32;
-export const CARD_TINT_END_ALPHA = 0.1;
+export const CARD_TINT_END_ALPHA = 0.05;
 
 // Images of about square shape (most logos) fill their tile, others are fit in (menu and preferences).
 export const IMAGE_COVER_RATIO_MIN = 0.8;
